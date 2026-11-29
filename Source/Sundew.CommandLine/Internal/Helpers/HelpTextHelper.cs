@@ -13,6 +13,9 @@ using Sundew.Base.Text;
 
 internal static class HelpTextHelper
 {
+    private const string UsageNameEndText = "/";
+    private const string UsageAliasStartText = "/--";
+
     public static void AppendHelpText(
         StringBuilder stringBuilder,
         Settings settings,
@@ -27,52 +30,123 @@ internal static class HelpTextHelper
         var additionalIndentation = option.IsChoice ? 1 : 0;
         additionalIndentation += isForVerb ? 1 : 0;
 
-        var indentationText = GetIndentationText(GetIndentation(indent) + additionalIndentation + 1);
-        var namePadRight = -nameMaxLength;
-        var aliasPadRight = -aliasMaxLength;
-        var helpTextPadRight = -helpTextMaxLength;
-        stringBuilder.AppendFormat(
-            settings.CultureInfo,
-            $@" {{0,{namePadRight}}}{Constants.HelpSeparator}{{1,{aliasPadRight}}}{Constants.HelpSeparator}{{2,{helpTextPadRight}}}{Constants.HelpSeparator}",
-            $"{indentationText}{(option.Name != null ? $"{Constants.ArgumentStartCharacter}{option.Name}{(option.Separators.NameSeparator != Constants.SpaceCharacter ? option.Separators.NameSeparator.ToString() : string.Empty)}" : string.Empty)}",
-            $"{Constants.DoubleDashText}{option.Alias}{(option.Separators.AliasSeparator != Constants.SpaceCharacter ? option.Separators.AliasSeparator.ToString() : string.Empty)}",
-            option.HelpLines[0]);
+        var indentation = GetIndentation(indent) + additionalIndentation + 1;
+        var separators = option.Separators;
+        stringBuilder.Append(Constants.SpaceCharacter);
+        var startIndex = stringBuilder.Length;
+        stringBuilder.Append(Constants.SpaceCharacter, indentation);
+        if (option.Name != null)
+        {
+            stringBuilder.Append(Constants.ArgumentStartCharacter);
+            stringBuilder.Append(option.Name);
+            if (separators.NameSeparator != Constants.SpaceCharacter)
+            {
+                stringBuilder.Append(separators.NameSeparator);
+            }
+        }
+
+        AppendPadding(stringBuilder, startIndex, nameMaxLength);
+        stringBuilder.Append(Constants.HelpSeparator);
+        startIndex = stringBuilder.Length;
+        stringBuilder.Append(Constants.DoubleDashText);
+        stringBuilder.Append(option.Alias);
+        if (separators.AliasSeparator != Constants.SpaceCharacter)
+        {
+            stringBuilder.Append(separators.AliasSeparator);
+        }
+
+        AppendPadding(stringBuilder, startIndex, aliasMaxLength);
+        stringBuilder.Append(Constants.HelpSeparator);
+        var helpLines = option.HelpLines;
+        AppendAligned(stringBuilder, helpLines[0], -helpTextMaxLength);
+        stringBuilder.Append(Constants.HelpSeparator);
         option.AppendDefaultText(stringBuilder, settings, isForNested);
         stringBuilder.AppendLine();
-        for (int i = 1; i < option.HelpLines.Count; i++)
+        for (int i = 1; i < helpLines.Count; i++)
         {
-            stringBuilder.AppendFormat(
-                settings.CultureInfo,
-                $@" {{0,{namePadRight}}}{' '.Repeat(Constants.HelpSeparator.Length)}{{1,{aliasPadRight}}}{' '.Repeat(Constants.HelpSeparator.Length)}{{2}}",
-                indentationText,
-                string.Empty,
-                option.HelpLines[i]);
-            stringBuilder.AppendLine();
+            AppendContinuationIndentation(stringBuilder, indentation, nameMaxLength);
+            AppendAligned(stringBuilder, string.Empty, -aliasMaxLength);
+            stringBuilder.Append(Constants.SpaceCharacter, Constants.HelpSeparator.Length);
+            stringBuilder.AppendLine(helpLines[i]);
         }
     }
 
     public static void AppendHelpText(StringBuilder stringBuilder, IValue value, TextSizes textSizes, int indent, bool isForVerb, Settings settings)
     {
         var additionalIndentation = isForVerb ? 1 : 0;
-        var defaultOrRequiredText = GetDefaultOrRequiredText(value, settings);
-        var maxNamePadRight = -textSizes.ValuesMaxLength;
-        var maxHelpTextPadRight = -textSizes.HelpTextMaxLength;
-        var indentationText = GetIndentationText(GetIndentation(indent) + additionalIndentation + 1);
-        stringBuilder.AppendFormat(
-            settings.CultureInfo,
-            $@" {{0,{maxNamePadRight}}}{Constants.HelpSeparator}{{1,{maxHelpTextPadRight}}}{Constants.HelpSeparator}{{2}}",
-            $"{indentationText}{Constants.LessThanText}{value.Name}{Constants.GreaterThanText}",
-            value.HelpLines[0],
-            defaultOrRequiredText);
+        var indentation = GetIndentation(indent) + additionalIndentation + 1;
+        stringBuilder.Append(Constants.SpaceCharacter);
+        var startIndex = stringBuilder.Length;
+        stringBuilder.Append(Constants.SpaceCharacter, indentation);
+        stringBuilder.Append(Constants.LessThanText);
+        stringBuilder.Append(value.Name);
+        stringBuilder.Append(Constants.GreaterThanText);
+        AppendPadding(stringBuilder, startIndex, textSizes.ValuesMaxLength);
+        stringBuilder.Append(Constants.HelpSeparator);
+        var helpLines = value.HelpLines;
+        AppendAligned(stringBuilder, helpLines[0], -textSizes.HelpTextMaxLength);
+        stringBuilder.Append(Constants.HelpSeparator);
+        AppendDefaultOrRequiredText(stringBuilder, value, settings);
         stringBuilder.AppendLine();
-        for (int i = 1; i < value.HelpLines.Count; i++)
+        for (int i = 1; i < helpLines.Count; i++)
         {
-            stringBuilder.AppendFormat(
-                settings.CultureInfo,
-                $@" {{0,{maxNamePadRight}}}{' '.Repeat(Constants.HelpSeparator.Length)}{{1}}",
-                indentationText,
-                value.HelpLines[i]);
-            stringBuilder.AppendLine();
+            AppendContinuationIndentation(stringBuilder, indentation, textSizes.ValuesMaxLength);
+            stringBuilder.AppendLine(helpLines[i]);
+        }
+    }
+
+    /// <summary>
+    /// Appends the indentation that starts a continued help line: a space, the indentation padded to the column width and the space in place of the help separator.
+    /// </summary>
+    /// <param name="stringBuilder">The string builder.</param>
+    /// <param name="indentation">The indentation.</param>
+    /// <param name="width">The column width.</param>
+    public static void AppendContinuationIndentation(StringBuilder stringBuilder, int indentation, int width)
+    {
+        stringBuilder.Append(Constants.SpaceCharacter);
+        var startIndex = stringBuilder.Length;
+        stringBuilder.Append(Constants.SpaceCharacter, indentation);
+        AppendPadding(stringBuilder, startIndex, width);
+        stringBuilder.Append(Constants.SpaceCharacter, Constants.HelpSeparator.Length);
+    }
+
+    /// <summary>
+    /// Appends the value aligned like the composite format item {0,alignment}: a negative alignment pads on the right and a positive one on the left.
+    /// </summary>
+    /// <param name="stringBuilder">The string builder.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="alignment">The alignment.</param>
+    public static void AppendAligned(StringBuilder stringBuilder, string? value, int alignment)
+    {
+        if (alignment > 0)
+        {
+            var padding = alignment - (value?.Length ?? 0);
+            if (padding > 0)
+            {
+                stringBuilder.Append(Constants.SpaceCharacter, padding);
+            }
+
+            stringBuilder.Append(value);
+            return;
+        }
+
+        var startIndex = stringBuilder.Length;
+        stringBuilder.Append(value);
+        AppendPadding(stringBuilder, startIndex, -alignment);
+    }
+
+    /// <summary>
+    /// Pads the text appended since <paramref name="startIndex"/> with spaces on the right, so it is at least <paramref name="width"/> characters wide.
+    /// </summary>
+    /// <param name="stringBuilder">The string builder.</param>
+    /// <param name="startIndex">The index where the text starts.</param>
+    /// <param name="width">The width.</param>
+    public static void AppendPadding(StringBuilder stringBuilder, int startIndex, int width)
+    {
+        var padding = width - (stringBuilder.Length - startIndex);
+        if (padding > 0)
+        {
+            stringBuilder.Append(Constants.SpaceCharacter, padding);
         }
     }
 
@@ -81,68 +155,65 @@ internal static class HelpTextHelper
         return indent * 2;
     }
 
-    public static string GetIndentationText(int indent)
+    public static string GetUsage(string? name, string alias)
     {
-        return Constants.SpaceCharacter.Repeat(indent);
+        var hasName = !string.IsNullOrEmpty(name);
+        if (string.IsNullOrEmpty(alias))
+        {
+            return hasName ? Constants.DashText + name + UsageNameEndText : string.Empty;
+        }
+
+        return hasName ? string.Concat(Constants.DashText, name, UsageAliasStartText, alias) : Constants.DoubleDashText + alias;
     }
 
-    public static string GetUsage(string? name, string alias, Separators separators = default)
-    {
-        var stringBuilder = new StringBuilder();
-        if (!string.IsNullOrEmpty(name))
-        {
-            stringBuilder.Append(Constants.ArgumentStartCharacter);
-            stringBuilder.Append(name);
-            if (separators.NameSeparator != Constants.SpaceCharacter)
-            {
-                stringBuilder.Append(separators.NameSeparator);
-            }
-        }
-
-        if (stringBuilder.Length > 0)
-        {
-            stringBuilder.Append(Constants.SlashCharacter);
-        }
-
-        if (!string.IsNullOrEmpty(alias))
-        {
-            stringBuilder.Append(Constants.DoubleDashText);
-            stringBuilder.Append(alias);
-            if (separators.AliasSeparator != Constants.SpaceCharacter)
-            {
-                stringBuilder.Append(separators.AliasSeparator);
-            }
-        }
-
-        return stringBuilder.ToString();
-    }
-
-    public static string GetDefaultOrRequiredText(IValue value, Settings settings)
+    public static void AppendDefaultOrRequiredText(StringBuilder stringBuilder, IValue value, Settings settings)
     {
         if (value.IsRequired)
         {
-            return Constants.RequiredText;
+            stringBuilder.Append(Constants.RequiredText);
+            return;
         }
 
-        if (value.DefaultValueHelpText != null)
+        stringBuilder.Append(Constants.DefaultText);
+        var defaultValueHelpText = value.DefaultValueHelpText;
+        if (defaultValueHelpText != null)
         {
-            return Constants.DefaultText + value.DefaultValueHelpText;
+            stringBuilder.Append(defaultValueHelpText);
+            return;
         }
 
-        var stringBuilder = new StringBuilder();
+        var startIndex = stringBuilder.Length;
         value.SerializeDefaultTo(stringBuilder, settings);
-        var defaultText = stringBuilder.ToString();
-        if (string.IsNullOrWhiteSpace(defaultText))
+        if (IsWhiteSpace(stringBuilder, startIndex))
         {
-            return Constants.DefaultText + Constants.NoneText;
+            stringBuilder.Length = startIndex;
+            stringBuilder.Append(Constants.NoneText);
         }
-
-        return Constants.DefaultText + defaultText;
     }
 
     public static string[] GetHelpLines(string? helpText)
     {
-        var helpLines = (helpText ?? string.Empty).Replace(Strings.WindowsNewLine, Strings.UnixNewLine).Split(new[] { Strings.UnixNewLine }, StringSplitOptions.RemoveEmptyEntries);
+        var text = helpText ?? string.Empty;
+        if (text.IndexOf('\n') < 0)
+        {
+            // Without a line feed there is nothing to replace or split, and an empty text gives a single empty line either way.
+            return new[] { text };
+        }
+
+        var helpLines = text.Replace(Strings.WindowsNewLine, Strings.UnixNewLine).Split(new[] { Strings.UnixNewLine }, StringSplitOptions.RemoveEmptyEntries);
         return helpLines.Length == 0 ? new[] { string.Empty } : helpLines;
+    }
+
+    private static bool IsWhiteSpace(StringBuilder stringBuilder, int startIndex)
+    {
+        for (var i = startIndex; i < stringBuilder.Length; i++)
+        {
+            if (!char.IsWhiteSpace(stringBuilder[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

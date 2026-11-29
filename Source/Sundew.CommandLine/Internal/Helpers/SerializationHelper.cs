@@ -9,7 +9,6 @@ namespace Sundew.CommandLine.Internal.Helpers;
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using Sundew.CommandLine.Internal.Extensions;
 
@@ -53,7 +52,7 @@ internal static class SerializationHelper
             AppendValue(stringBuilder, value, listSerializationInfo.UseDoubleQuotes);
         }
 
-        return list.Any();
+        return list.Count > 0;
     }
 
     public static bool AppendNameOrAlias(StringBuilder stringBuilder, string? name, string alias, bool preferAliases)

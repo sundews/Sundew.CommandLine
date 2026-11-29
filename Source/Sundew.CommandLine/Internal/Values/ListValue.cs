@@ -14,7 +14,7 @@ using System.Linq;
 using System.Text;
 using Sundew.Base;
 using Sundew.Base.Collections;
-using Sundew.Base.Text;
+using Sundew.CommandLine.Internal.Extensions;
 using Sundew.CommandLine.Internal.Helpers;
 
 internal sealed class ListValue<TValue> : IValue, IListSerializationInfo<TValue>

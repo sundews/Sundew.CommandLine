@@ -9,16 +9,15 @@ namespace Sundew.CommandLine.Internal.Verbs;
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using Sundew.Base;
-using Sundew.Base.Text;
 using Sundew.CommandLine.Internal.Helpers;
 
 internal class VerbRegistry<TSuccess, TError> : IVerbBuilder<TSuccess, TError>, IVerbRegistry<TSuccess, TError>
 {
-    private readonly Dictionary<ReadOnlyMemory<char>, VerbRegistry<TSuccess, TError>> verbRegistries = new(ReadOnlyMemoryCharEqualityComparer.Instance);
-    private readonly List<VerbRegistry<TSuccess, TError>> helpVerbses = new();
+    private Dictionary<ReadOnlyMemory<char>, VerbRegistry<TSuccess, TError>>? verbRegistries;
+    private List<VerbRegistry<TSuccess, TError>>? helpVerbses;
+    private ArgumentsBuilder? builder;
 
     public VerbRegistry(IVerb verb, Func<IVerb, ValueTask<R<TSuccess, ParserError<TError>>>> handler, Action<IVerbBuilder<TSuccess, TError>>? verbBuilderAction)
     {
@@ -28,13 +27,13 @@ internal class VerbRegistry<TSuccess, TError> : IVerbBuilder<TSuccess, TError>, 
         verbBuilderAction?.Invoke(this);
     }
 
-    public ArgumentsBuilder Builder { get; } = new();
+    public ArgumentsBuilder Builder => this.builder ??= new ArgumentsBuilder();
 
-    public bool HasVerbs => this.verbRegistries.Any();
+    public bool HasVerbs => this.verbRegistries?.Count > 0;
 
-    public IEnumerable<VerbRegistry<TSuccess, TError>> VerbRegistries => this.verbRegistries.Values;
+    public IEnumerable<VerbRegistry<TSuccess, TError>> VerbRegistries => this.verbRegistries?.Values ?? (IEnumerable<VerbRegistry<TSuccess, TError>>)Array.Empty<VerbRegistry<TSuccess, TError>>();
 
-    public IEnumerable<VerbRegistry<TSuccess, TError>> HelpVerbs => this.helpVerbses;
+    public IEnumerable<VerbRegistry<TSuccess, TError>> HelpVerbs => this.helpVerbses ?? (IEnumerable<VerbRegistry<TSuccess, TError>>)Array.Empty<VerbRegistry<TSuccess, TError>>();
 
     public IVerb Verb { get; }
 
@@ -66,10 +65,7 @@ internal class VerbRegistry<TSuccess, TError> : IVerbBuilder<TSuccess, TError>, 
         Action<IVerbBuilder<TSuccess, TError>>? verbBuilderAction)
         where TVerb : IVerb
     {
-        this.AddVerb(
-            verb,
-            parsedVerb => new ValueTask<R<TSuccess, ParserError<TError>>>(verbHandler(parsedVerb)),
-            verbBuilderAction);
+        this.AddVerbRegistry(verb, parsedVerb => new ValueTask<R<TSuccess, ParserError<TError>>>(verbHandler((TVerb)parsedVerb)), verbBuilderAction);
         return verb;
     }
 
@@ -79,19 +75,30 @@ internal class VerbRegistry<TSuccess, TError> : IVerbBuilder<TSuccess, TError>, 
         Action<IVerbBuilder<TSuccess, TError>>? verbBuilderAction)
         where TVerb : IVerb
     {
-        var verbRegistry = new VerbRegistry<TSuccess, TError>(verb, parsedVerb => verbHandler((TVerb)parsedVerb), verbBuilderAction);
-        this.verbRegistries.Add(verb.Name.AsMemory(), verbRegistry);
-        this.helpVerbses.Add(verbRegistry);
-        if (!verb.ShortName.IsNullOrEmpty())
-        {
-            this.verbRegistries.Add(verb.ShortName!.AsMemory(), verbRegistry);
-        }
-
+        this.AddVerbRegistry(verb, parsedVerb => verbHandler((TVerb)parsedVerb), verbBuilderAction);
         return verb;
     }
 
     public bool TryGetValue(ReadOnlyMemory<char> verb, out VerbRegistry<TSuccess, TError> verbRegistry)
     {
+        if (this.verbRegistries == null)
+        {
+            verbRegistry = default!;
+            return false;
+        }
+
         return this.verbRegistries.TryGetValue(verb, out verbRegistry);
+    }
+
+    private void AddVerbRegistry(IVerb verb, Func<IVerb, ValueTask<R<TSuccess, ParserError<TError>>>> handler, Action<IVerbBuilder<TSuccess, TError>>? verbBuilderAction)
+    {
+        var verbRegistry = new VerbRegistry<TSuccess, TError>(verb, handler, verbBuilderAction);
+        var verbRegistries = this.verbRegistries ??= new Dictionary<ReadOnlyMemory<char>, VerbRegistry<TSuccess, TError>>(ReadOnlyMemoryCharEqualityComparer.Instance);
+        verbRegistries.Add(verb.Name.AsMemory(), verbRegistry);
+        (this.helpVerbses ??= new List<VerbRegistry<TSuccess, TError>>()).Add(verbRegistry);
+        if (!string.IsNullOrEmpty(verb.ShortName))
+        {
+            verbRegistries.Add(verb.ShortName!.AsMemory(), verbRegistry);
+        }
     }
 }

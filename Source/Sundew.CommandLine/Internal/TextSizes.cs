@@ -9,22 +9,14 @@ namespace Sundew.CommandLine.Internal;
 
 internal ref struct TextSizes
 {
-    public TextSizes(int verbNameMaxLength, int nameMaxLength, int aliasMaxLength, int helpTextMaxLength, int valuesMaxLength)
-    {
-        this.VerbNameMaxLength = verbNameMaxLength;
-        this.NameMaxLength = nameMaxLength;
-        this.AliasMaxLength = aliasMaxLength;
-        this.HelpTextMaxLength = helpTextMaxLength;
-        this.ValuesMaxLength = valuesMaxLength;
-    }
+    // Fields rather than properties: the help text reads them often and each accessor would otherwise be JIT compiled at start-up.
+    public int VerbNameMaxLength;
 
-    public int VerbNameMaxLength { get; set; }
+    public int NameMaxLength;
 
-    public int NameMaxLength { get; set; }
+    public int AliasMaxLength;
 
-    public int AliasMaxLength { get; set; }
+    public int HelpTextMaxLength;
 
-    public int HelpTextMaxLength { get; set; }
-
-    public int ValuesMaxLength { get; set; }
+    public int ValuesMaxLength;
 }

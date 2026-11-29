@@ -9,11 +9,8 @@ namespace Sundew.CommandLine;
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using Sundew.Base;
-using Sundew.Base.Collections;
-using Sundew.CommandLine.Extensions;
 using Sundew.CommandLine.Internal;
 using Sundew.CommandLine.Internal.Verbs;
 
@@ -64,7 +61,8 @@ public sealed class CommandLineParser<TSuccess, TError> : ICommandLineParser<TSu
     public TVerb AddVerb<TVerb>(TVerb verb, Func<TVerb, R<TSuccess, ParserError<TError>>> verbHandler)
         where TVerb : IVerb
     {
-        return this.AddVerb(verb, verbHandler, null);
+        this.verbRegistry.AddVerb(verb, verbHandler, null);
+        return verb;
     }
 
     /// <summary>Adds the verb.</summary>
@@ -90,7 +88,8 @@ public sealed class CommandLineParser<TSuccess, TError> : ICommandLineParser<TSu
     public TVerb AddVerb<TVerb>(TVerb verb, Func<TVerb, ValueTask<R<TSuccess, ParserError<TError>>>> verbHandler)
         where TVerb : IVerb
     {
-        return this.AddVerb(verb, verbHandler, null);
+        this.verbRegistry.AddVerb(verb, verbHandler, null);
+        return verb;
     }
 
     /// <summary>Adds the verb.</summary>
@@ -141,7 +140,7 @@ public sealed class CommandLineParser<TSuccess, TError> : ICommandLineParser<TSu
     /// <returns>The parser result.</returns>
     public ValueTask<R<TSuccess, ParserError<TError>>> ParseAsync(IReadOnlyList<string> arguments)
     {
-        return this.ParseAsync(arguments.ToArray(x => x.AsMemory()), 0);
+        return this.ParseAsync(ToMemoryArray(arguments), 0);
     }
 
     /// <summary>
@@ -170,7 +169,7 @@ public sealed class CommandLineParser<TSuccess, TError> : ICommandLineParser<TSu
     /// <returns>The parser result.</returns>
     public ValueTask<R<TSuccess, ParserError<TError>>> ParseAsync(string? arguments, int startIndex)
     {
-        var argumentArray = arguments.AsMemory().ParseCommandLineArguments().ToArray();
+        var argumentArray = CommandLineTokenizer.Tokenize(arguments.AsMemory());
         return this.ParseAsync(argumentArray, startIndex);
     }
 
@@ -180,65 +179,22 @@ public sealed class CommandLineParser<TSuccess, TError> : ICommandLineParser<TSu
     /// <param name="arguments">The arguments.</param>
     /// <param name="startIndex">The start index.</param>
     /// <returns>The parser result.</returns>
-    public async ValueTask<R<TSuccess, ParserError<TError>>> ParseAsync(IReadOnlyList<ReadOnlyMemory<char>> arguments, int startIndex)
+    public ValueTask<R<TSuccess, ParserError<TError>>> ParseAsync(IReadOnlyList<ReadOnlyMemory<char>> arguments, int startIndex)
     {
-        if (startIndex < 0)
+        try
         {
-            return R.Error(new ParserError<TError>(ParserErrorType.InvalidStartIndex, $"StartIndex must be greater than 0 (Actual: {startIndex})."));
+            return this.ParseAndHandle(arguments, startIndex);
         }
-
-        var argumentList = new ArgumentList(arguments, startIndex);
-        if (this.verbRegistry.HasVerbs)
+        catch (OperationCanceledException exception)
         {
-            if (argumentList.TryPeek(out var argument))
-            {
-                VerbRegistry<TSuccess, TError>? currentVerbAction = null;
-                IVerbRegistry<TSuccess, TError> currentVerbRegistry = this.verbRegistry;
-                while (currentVerbRegistry.TryGetValue(argument, out var verbInfo))
-                {
-                    currentVerbRegistry = currentVerbAction = verbInfo;
-                    if (!argumentList.TryMoveNext(out argument))
-                    {
-                        break;
-                    }
-                }
-
-                if (currentVerbAction != null)
-                {
-                    var verbResult = await this.ParseArguments(argumentList, currentVerbAction, currentVerbAction.Verb, currentVerbAction.Handler).ConfigureAwait(false);
-                    return CheckResultForHelpRequestedError(verbResult, currentVerbAction, this.argumentsAction, this.Settings);
-                }
-            }
+            // As from an async method, the task is canceled.
+            return FromExceptionAsync(exception);
         }
-
-        R<TSuccess, ParserError<TError>> result;
-        if (this.argumentsAction == null)
+        catch (Exception exception)
         {
-            if (this.verbRegistry.HasVerbs)
-            {
-                if (Constants.HelpRequestTexts.Contains(argumentList.FirstOrDefault(), ReadOnlyMemoryCharEqualityComparer.Instance))
-                {
-                    result = R.Error(new ParserError<TError>(ParserErrorType.HelpRequested, CommandLineArgumentsParser.HelpRequestedText));
-                }
-                else
-                {
-                    result = R.Error(new ParserError<TError>(
-                        ParserErrorType.ArgumentsNotConfiguredOrUnknownVerb,
-                        ArgumentsWereNotConfiguredOrAnUnknownVerbWasUsedText));
-                }
-            }
-            else
-            {
-                result = R.Error(new ParserError<TError>(
-                    ParserErrorType.ArgumentsAndVerbsAreNotConfigured, ArgumentsOrVerbsWereNotConfiguredText));
-            }
+            // As from an async method, the exception is returned in the task.
+            return new ValueTask<R<TSuccess, ParserError<TError>>>(Task.FromException<R<TSuccess, ParserError<TError>>>(exception));
         }
-        else
-        {
-            result = await this.ParseArguments(argumentList, this.argumentsAction, this.argumentsAction.Arguments, this.argumentsAction.Handler).ConfigureAwait(false);
-        }
-
-        return CheckResultForHelpRequestedError(result, this.verbRegistry, this.argumentsAction, this.Settings);
     }
 
     /// <summary>
@@ -248,7 +204,7 @@ public sealed class CommandLineParser<TSuccess, TError> : ICommandLineParser<TSu
     /// <returns>The parser result.</returns>
     public R<TSuccess, ParserError<TError>> Parse(IReadOnlyList<string> arguments)
     {
-        return this.Parse(arguments.ToArray(x => x.AsMemory()), 0);
+        return this.Parse(ToMemoryArray(arguments), 0);
     }
 
     /// <summary>
@@ -277,7 +233,7 @@ public sealed class CommandLineParser<TSuccess, TError> : ICommandLineParser<TSu
     /// <returns>The parser result.</returns>
     public R<TSuccess, ParserError<TError>> Parse(string? arguments, int startIndex)
     {
-        var argumentArray = arguments.AsMemory().ParseCommandLineArguments().ToArray();
+        var argumentArray = CommandLineTokenizer.Tokenize(arguments.AsMemory());
         return this.Parse(argumentArray, startIndex);
     }
 
@@ -289,7 +245,7 @@ public sealed class CommandLineParser<TSuccess, TError> : ICommandLineParser<TSu
     /// <returns>The parser result.</returns>
     public R<TSuccess, ParserError<TError>> Parse(IReadOnlyList<string> arguments, int startIndex)
     {
-        return this.Parse(arguments.ToArray(x => x.AsMemory()), startIndex);
+        return this.Parse(ToMemoryArray(arguments), startIndex);
     }
 
     /// <summary>
@@ -300,7 +256,13 @@ public sealed class CommandLineParser<TSuccess, TError> : ICommandLineParser<TSu
     /// <returns>The parser result.</returns>
     public R<TSuccess, ParserError<TError>> Parse(IReadOnlyList<ReadOnlyMemory<char>> arguments, int startIndex)
     {
-        var parseTask = this.ParseAsync(arguments, startIndex).AsTask();
+        var parseValueTask = this.ParseAsync(arguments, startIndex);
+        if (parseValueTask.IsCompletedSuccessfully)
+        {
+            return parseValueTask.Result;
+        }
+
+        var parseTask = parseValueTask.AsTask();
         parseTask.Wait();
         return parseTask.Result;
     }
@@ -329,6 +291,107 @@ public sealed class CommandLineParser<TSuccess, TError> : ICommandLineParser<TSu
         }
 
         return result;
+    }
+
+    private static async ValueTask<R<TSuccess, ParserError<TError>>> FromExceptionAsync(OperationCanceledException exception)
+    {
+        await Task.FromException(exception).ConfigureAwait(false);
+        return default!;
+    }
+
+    private static ReadOnlyMemory<char>[] ToMemoryArray(IReadOnlyList<string> source)
+    {
+        // Named source, so that the exception reports the same parameter name as before.
+        if (source == null)
+        {
+            throw new ArgumentNullException(nameof(source));
+        }
+
+        var memoryArguments = new ReadOnlyMemory<char>[source.Count];
+        for (var index = 0; index < memoryArguments.Length; index++)
+        {
+            memoryArguments[index] = source[index].AsMemory();
+        }
+
+        return memoryArguments;
+    }
+
+    private ValueTask<R<TSuccess, ParserError<TError>>> ParseAndHandle(IReadOnlyList<ReadOnlyMemory<char>> arguments, int startIndex)
+    {
+        if (startIndex < 0)
+        {
+            return new ValueTask<R<TSuccess, ParserError<TError>>>(R.Error(new ParserError<TError>(ParserErrorType.InvalidStartIndex, $"StartIndex must be greater than 0 (Actual: {startIndex}).")));
+        }
+
+        var argumentList = new ArgumentList(arguments, startIndex);
+        if (this.verbRegistry.HasVerbs)
+        {
+            if (argumentList.TryPeek(out var argument))
+            {
+                VerbRegistry<TSuccess, TError>? currentVerbAction = null;
+                IVerbRegistry<TSuccess, TError> currentVerbRegistry = this.verbRegistry;
+                while (currentVerbRegistry.TryGetValue(argument, out var verbInfo))
+                {
+                    currentVerbRegistry = currentVerbAction = verbInfo;
+                    if (!argumentList.TryMoveNext(out argument))
+                    {
+                        break;
+                    }
+                }
+
+                if (currentVerbAction != null)
+                {
+                    var verbResult = this.ParseArguments(argumentList, currentVerbAction, currentVerbAction.Verb, currentVerbAction.Handler);
+                    return this.CheckCompletedResultForHelpRequestedError(verbResult, currentVerbAction);
+                }
+            }
+        }
+
+        R<TSuccess, ParserError<TError>> result;
+        if (this.argumentsAction == null)
+        {
+            if (this.verbRegistry.HasVerbs)
+            {
+                if (argumentList.TryPeek(out var firstArgument) && CommandLineArgumentsParser.IsHelpRequest(firstArgument.Span))
+                {
+                    result = R.Error(new ParserError<TError>(ParserErrorType.HelpRequested, CommandLineArgumentsParser.HelpRequestedText));
+                }
+                else
+                {
+                    result = R.Error(new ParserError<TError>(
+                        ParserErrorType.ArgumentsNotConfiguredOrUnknownVerb,
+                        ArgumentsWereNotConfiguredOrAnUnknownVerbWasUsedText));
+                }
+            }
+            else
+            {
+                result = R.Error(new ParserError<TError>(
+                    ParserErrorType.ArgumentsAndVerbsAreNotConfigured, ArgumentsOrVerbsWereNotConfiguredText));
+            }
+        }
+        else
+        {
+            var argumentsResult = this.ParseArguments(argumentList, this.argumentsAction, this.argumentsAction.Arguments, this.argumentsAction.Handler);
+            return this.CheckCompletedResultForHelpRequestedError(argumentsResult, this.verbRegistry);
+        }
+
+        return new ValueTask<R<TSuccess, ParserError<TError>>>(CheckResultForHelpRequestedError(result, this.verbRegistry, this.argumentsAction, this.Settings));
+    }
+
+    private ValueTask<R<TSuccess, ParserError<TError>>> CheckCompletedResultForHelpRequestedError(ValueTask<R<TSuccess, ParserError<TError>>> resultTask, VerbRegistry<TSuccess, TError> verbRegistry)
+    {
+        if (resultTask.IsCompletedSuccessfully)
+        {
+            return new ValueTask<R<TSuccess, ParserError<TError>>>(CheckResultForHelpRequestedError(resultTask.Result, verbRegistry, this.argumentsAction, this.Settings));
+        }
+
+        return this.CheckResultForHelpRequestedErrorAsync(resultTask, verbRegistry);
+    }
+
+    private async ValueTask<R<TSuccess, ParserError<TError>>> CheckResultForHelpRequestedErrorAsync(ValueTask<R<TSuccess, ParserError<TError>>> resultTask, VerbRegistry<TSuccess, TError> verbRegistry)
+    {
+        var result = await resultTask.ConfigureAwait(false);
+        return CheckResultForHelpRequestedError(result, verbRegistry, this.argumentsAction, this.Settings);
     }
 
     private ValueTask<R<TSuccess, ParserError<TError>>> ParseArguments<TArguments>(

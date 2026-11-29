@@ -10,7 +10,6 @@ namespace Sundew.CommandLine.Internal;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using Sundew.CommandLine.Internal.Enums;
 using Sundew.CommandLine.Internal.Options;
 
@@ -79,7 +78,7 @@ internal class ChoiceBuilder : IChoiceBuilder
     public IChoiceBuilder AddEnum<TEnum>(string? name, string alias, Func<TEnum> getEnumFunc, Action<TEnum> setEnumAction, string helpText, Separators separators = default, string? defaultValueText = null)
         where TEnum : Enum
     {
-        return this.AddEnum(name, alias, getEnumFunc, setEnumAction, Enum.GetValues(typeof(TEnum)).Cast<TEnum>(), helpText, separators, defaultValueText);
+        return this.AddEnum(name, alias, getEnumFunc, setEnumAction, (TEnum[])Enum.GetValues(typeof(TEnum)), helpText, separators, defaultValueText);
     }
 
     public IChoiceBuilder AddEnum<TEnum>(string? name, string alias, Func<TEnum> getEnumFunc, Action<TEnum> setEnumAction, IEnumerable<TEnum> options, string helpText, Separators separators = default, string? defaultValueText = null)
@@ -107,7 +106,7 @@ internal class ChoiceBuilder : IChoiceBuilder
 
     public IChoiceBuilder AddList(string? name, string alias, IList<string> list, string helpText, bool useDoubleQuotes = false, string? defaultValueText = null)
     {
-        return this.AddList(name, alias, list, (x, ci) => x, (x, ci) => x, helpText, useDoubleQuotes, defaultValueText);
+        return this.AddList(name, alias, list, ArgumentsBuilder.SerializeString, ArgumentsBuilder.DeserializeString, helpText, useDoubleQuotes, defaultValueText);
     }
 
     public IChoiceBuilder AddList<TValue>(string? name, string alias, IList<TValue> list, Func<TValue, CultureInfo, string> serialize, Func<string, CultureInfo, TValue> deserialize, string helpText, bool useDoubleQuotes = false, string? defaultValueText = null)

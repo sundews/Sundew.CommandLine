@@ -33,13 +33,13 @@ internal class RequiredChoiceArgumentInfo : IArgumentHelpInfo, IArgumentMissingI
     {
         var additionalIndentation = isForVerb ? 1 : 0;
 
-        var indentText = HelpTextHelper.GetIndentationText(HelpTextHelper.GetIndentation(indent) + additionalIndentation + 1);
-        var namePadRight = -(textSizes.NameMaxLength + textSizes.AliasMaxLength + textSizes.HelpTextMaxLength + (Constants.HelpSeparator.Length * 2) - indentText.Length);
-        stringBuilder.AppendFormat(
-            settings.CultureInfo,
-            $@" {indentText}{{0,{namePadRight}}}{Constants.HelpSeparator}{Constants.RequiredText}",
-            this.name);
-        stringBuilder.AppendLine();
+        var indentation = HelpTextHelper.GetIndentation(indent) + additionalIndentation + 1;
+        var namePadRight = -(textSizes.NameMaxLength + textSizes.AliasMaxLength + textSizes.HelpTextMaxLength + (Constants.HelpSeparator.Length * 2) - indentation);
+        stringBuilder.Append(Constants.SpaceCharacter);
+        stringBuilder.Append(Constants.SpaceCharacter, indentation);
+        HelpTextHelper.AppendAligned(stringBuilder, this.name, namePadRight);
+        stringBuilder.Append(Constants.HelpSeparator);
+        stringBuilder.AppendLine(Constants.RequiredText);
     }
 
     public void AppendMissingArgumentsHint(StringBuilder stringBuilder)

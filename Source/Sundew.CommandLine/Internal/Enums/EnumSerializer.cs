@@ -12,74 +12,68 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Sundew.Base;
-using Sundew.Base.Memory;
-using Sundew.Base.Text;
 
 internal class EnumSerializer<TEnum>
     where TEnum : Enum
 {
     private const string EnumValueSeparator = ", ";
-    private readonly Dictionary<ReadOnlyMemory<char>, TEnum> values = new(ReadOnlyMemoryCharEqualityComparer.Instance);
-    private readonly Dictionary<TEnum, ReadOnlyMemory<char>> enums = new();
-    private readonly Dictionary<TEnum, ReadOnlyMemory<char>> shortEnums = new();
+    private const string DuplicateKeyFormat = "An item with the same key has already been added. Key: {0}";
+    private const string KeyNotFoundFormat = "The given key '{0}' was not present in the dictionary.";
+
+    // The names are kept in arrays and searched linearly: command line enums are small, and a Dictionary keyed by a value type
+    // costs about 75 JIT-compiled methods per enum type at start-up.
+    private readonly TEnum[] enumOptions;
+    private readonly string[] fullNames;
+    private readonly ReadOnlyMemory<char>[] names;
+    private readonly TEnum[] nameValues;
     private readonly string[] possibleValues;
+    private int nameCount;
 
     public EnumSerializer(IEnumerable<TEnum> enumOptions)
     {
-        var actualEnumOptions = enumOptions.ToList();
-        foreach (var enumOption in actualEnumOptions)
+        var actualEnumOptions = enumOptions as TEnum[] ?? enumOptions.ToArray();
+        this.enumOptions = new TEnum[actualEnumOptions.Length];
+        this.fullNames = new string[actualEnumOptions.Length];
+        this.names = new ReadOnlyMemory<char>[actualEnumOptions.Length * 2];
+        this.nameValues = new TEnum[actualEnumOptions.Length * 2];
+        var shortNameLengths = new int[actualEnumOptions.Length];
+        for (var index = 0; index < actualEnumOptions.Length; index++)
         {
-            var name = Enum.GetName(typeof(TEnum), enumOption);
-            var fullName = name.AsMemory().Split(
-                (character, index, splitContext) =>
-                {
-                    if (index == 0)
-                    {
-                        splitContext.Append(char.ToLowerInvariant(character));
-                        return SplitAction.Ignore;
-                    }
-
-                    if (char.IsUpper(character))
-                    {
-                        splitContext.Append('-');
-                        splitContext.Append(char.ToLowerInvariant(character));
-                        return SplitAction.Ignore;
-                    }
-
-                    return SplitAction.Include;
-                },
-                SplitOptions.RemoveEmptyEntries).Single();
-            this.values.Add(fullName, enumOption);
-            this.enums.Add(enumOption, fullName);
-            var shortName = fullName.Slice(0, 1);
-            if (this.values.ContainsKey(shortName))
+            var enumOption = actualEnumOptions[index];
+            var fullName = GetFullName(Enum.GetName(typeof(TEnum), enumOption));
+            var fullNameMemory = fullName.AsMemory();
+            this.AddName(fullNameMemory, enumOption);
+            this.enumOptions[index] = enumOption;
+            this.fullNames[index] = fullName;
+            var shortName = fullNameMemory.Slice(0, 1);
+            if (this.TryGetValue(shortName.Span, out _))
             {
                 if (fullName.Length > 6)
                 {
-                    var dashIndex = fullName.Span.IndexOf('-');
+                    var dashIndex = fullName.IndexOf('-');
                     if (dashIndex > -1)
                     {
-                        shortName = fullName.Slice(0, dashIndex);
+                        shortName = fullNameMemory.Slice(0, dashIndex);
                     }
                 }
             }
 
-            if (!this.values.ContainsKey(shortName))
+            if (!this.TryGetValue(shortName.Span, out _))
             {
-                this.values.Add(shortName, enumOption);
-                this.shortEnums.Add(enumOption, shortName);
+                this.AddName(shortName, enumOption);
+                shortNameLengths[index] = shortName.Length;
             }
         }
 
         var stringBuilder = new StringBuilder();
-        this.possibleValues = new string[actualEnumOptions.Count + 1];
-        for (var index = 0; index < actualEnumOptions.Count; index++)
+        this.possibleValues = new string[actualEnumOptions.Length + 1];
+        for (var index = 0; index < actualEnumOptions.Length; index++)
         {
-            var enumOption = actualEnumOptions[index];
-            var name = this.enums[enumOption].ToString();
-            if (this.shortEnums.TryGetValue(enumOption, out var shortName))
+            var name = this.fullNames[index];
+            var shortNameLength = shortNameLengths[index];
+            if (shortNameLength > 0)
             {
-                name = $"[{shortName}]{name.Substring(shortName.Length, name.Length - shortName.Length)}";
+                name = $"[{name.Substring(0, shortNameLength)}]{name.Substring(shortNameLength, name.Length - shortNameLength)}";
             }
 
             this.possibleValues[index + 1] = name;
@@ -87,18 +81,26 @@ internal class EnumSerializer<TEnum>
             stringBuilder.Append(EnumValueSeparator);
         }
 
-        this.possibleValues[0] = stringBuilder.ToString(EnumValueSeparator);
+        this.possibleValues[0] = stringBuilder.ToString(0, stringBuilder.Length - EnumValueSeparator.Length);
     }
 
     public ReadOnlySpan<char> Serialize(TEnum enumOption)
     {
-        return this.enums[enumOption].Span;
+        for (var index = 0; index < this.enumOptions.Length; index++)
+        {
+            if (EqualityComparer<TEnum>.Default.Equals(this.enumOptions[index], enumOption))
+            {
+                return this.fullNames[index].AsSpan();
+            }
+        }
+
+        throw new KeyNotFoundException(string.Format(KeyNotFoundFormat, enumOption));
     }
 
     public TEnum Deserialize(ReadOnlySpan<char> value)
     {
         var valueAsString = value.ToString();
-        if (this.values.TryGetValue(valueAsString.AsMemory(), out var enumValue) || valueAsString.TryParseEnum<TEnum>(out enumValue, true))
+        if (this.TryGetValue(value, out var enumValue) || valueAsString.TryParseEnum<TEnum>(out enumValue, true))
         {
             return enumValue;
         }
@@ -109,5 +111,58 @@ internal class EnumSerializer<TEnum>
     public string[] GetAllValues()
     {
         return this.possibleValues;
+    }
+
+    private static string GetFullName(string? name)
+    {
+        if (string.IsNullOrEmpty(name))
+        {
+            throw new InvalidOperationException("Sequence contains no elements");
+        }
+
+        var stringBuilder = new StringBuilder(name!.Length + 4);
+        stringBuilder.Append(char.ToLowerInvariant(name[0]));
+        for (var index = 1; index < name.Length; index++)
+        {
+            var character = name[index];
+            if (char.IsUpper(character))
+            {
+                stringBuilder.Append('-');
+                stringBuilder.Append(char.ToLowerInvariant(character));
+            }
+            else
+            {
+                stringBuilder.Append(character);
+            }
+        }
+
+        return stringBuilder.ToString();
+    }
+
+    private void AddName(ReadOnlyMemory<char> name, TEnum enumOption)
+    {
+        if (this.TryGetValue(name.Span, out _))
+        {
+            throw new ArgumentException(string.Format(DuplicateKeyFormat, name));
+        }
+
+        this.names[this.nameCount] = name;
+        this.nameValues[this.nameCount] = enumOption;
+        this.nameCount++;
+    }
+
+    private bool TryGetValue(ReadOnlySpan<char> name, out TEnum enumOption)
+    {
+        for (var index = 0; index < this.nameCount; index++)
+        {
+            if (this.names[index].Span.SequenceEqual(name))
+            {
+                enumOption = this.nameValues[index];
+                return true;
+            }
+        }
+
+        enumOption = default!;
+        return false;
     }
 }

@@ -79,26 +79,37 @@ internal sealed class Switch : INamedArgumentInfo, IArgumentHelpInfo
 
     public void AppendHelpText(StringBuilder stringBuilder, Settings settings, int indent, TextSizes textSizes, bool isForVerb, bool isForNested)
     {
-        var cultureInfo = settings.CultureInfo;
         var additionalIndent = isForVerb ? 1 : 0;
         additionalIndent += this.IsChoice ? 1 : 0;
-        var maxNamePadRight = -textSizes.NameMaxLength;
-        var maxAliasPadRight = -textSizes.AliasMaxLength;
-        var indentationText = HelpTextHelper.GetIndentationText(HelpTextHelper.GetIndentation(indent) + additionalIndent + 1);
-        stringBuilder.AppendFormat(
-            cultureInfo,
-            $@" {{0,{maxNamePadRight}}}{Constants.HelpSeparator}{{1,{maxAliasPadRight}}}{Constants.HelpSeparator}{{2}}",
-            this.Name != null ? $"{indentationText}{Constants.ArgumentStartCharacter}{this.Name}" : string.Empty,
-            this.Alias != null ? $"{Constants.DoubleDashText}{this.Alias}" : string.Empty,
-            this.HelpLines[0]);
+        var indentation = HelpTextHelper.GetIndentation(indent) + additionalIndent + 1;
+        stringBuilder.Append(Constants.SpaceCharacter);
+        var startIndex = stringBuilder.Length;
+        if (this.Name != null)
+        {
+            stringBuilder.Append(Constants.SpaceCharacter, indentation);
+            stringBuilder.Append(Constants.ArgumentStartCharacter);
+            stringBuilder.Append(this.Name);
+        }
+
+        HelpTextHelper.AppendPadding(stringBuilder, startIndex, textSizes.NameMaxLength);
+        stringBuilder.Append(Constants.HelpSeparator);
+        startIndex = stringBuilder.Length;
+        if (this.Alias != null)
+        {
+            stringBuilder.Append(Constants.DoubleDashText);
+            stringBuilder.Append(this.Alias);
+        }
+
+        HelpTextHelper.AppendPadding(stringBuilder, startIndex, textSizes.AliasMaxLength);
+        stringBuilder.Append(Constants.HelpSeparator);
+        stringBuilder.Append(this.HelpLines[0]);
         for (int i = 1; i < this.HelpLines.Count; i++)
         {
-            stringBuilder.AppendFormat(
-                cultureInfo,
-                $@"{Environment.NewLine} {{0,{maxNamePadRight}}}   {{1,{maxAliasPadRight}}}   {{2}}",
-                indentationText,
-                string.Empty,
-                this.HelpLines[i]);
+            stringBuilder.AppendLine();
+            HelpTextHelper.AppendContinuationIndentation(stringBuilder, indentation, textSizes.NameMaxLength);
+            HelpTextHelper.AppendAligned(stringBuilder, string.Empty, -textSizes.AliasMaxLength);
+            stringBuilder.Append(Constants.SpaceCharacter, Constants.HelpSeparator.Length);
+            stringBuilder.Append(this.HelpLines[i]);
         }
 
         stringBuilder.AppendLine();

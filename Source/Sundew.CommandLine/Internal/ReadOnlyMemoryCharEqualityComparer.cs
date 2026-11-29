@@ -9,7 +9,6 @@ namespace Sundew.CommandLine.Internal;
 
 using System;
 using System.Collections.Generic;
-using Sundew.Base.Equality;
 
 internal class ReadOnlyMemoryCharEqualityComparer : IEqualityComparer<ReadOnlyMemory<char>>
 {
@@ -22,6 +21,12 @@ internal class ReadOnlyMemoryCharEqualityComparer : IEqualityComparer<ReadOnlyMe
 
     public int GetHashCode(ReadOnlyMemory<char> obj)
     {
-        return obj.Span.GetItemsHashCode();
+        var hashCode = 17;
+        foreach (var character in obj.Span)
+        {
+            hashCode = unchecked((hashCode * 31) + character);
+        }
+
+        return hashCode;
     }
 }

@@ -7,33 +7,19 @@
 
 namespace Sundew.CommandLine.Internal.Extensions;
 
-using System;
-using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 internal static class StringExtensions
 {
-    public static int GetAdjustedLengthOrDefault(this string? input, int lengthAdjustment, int defaultValue)
+    public static string Uncapitalize(this string input, CultureInfo cultureInfo)
     {
-        if (string.IsNullOrEmpty(input))
+        if (string.IsNullOrEmpty(input) || char.IsLower(input[0]))
         {
-            return defaultValue;
+            return input;
         }
 
-        return input!.Length + lengthAdjustment;
-    }
-
-    public static bool IsNullOrEmpty([NotNullWhen(false)] this string? input)
-    {
-        return string.IsNullOrEmpty(input);
-    }
-
-    public static string TransformIfNotNullOrEmpty(this string? input, Func<string, string> transformFunc, Func<string>? defaultValueFunc)
-    {
-        return input.IsNullOrEmpty() ? defaultValueFunc?.Invoke() ?? string.Empty : transformFunc(input);
-    }
-
-    public static string TransformIfNotNullOrEmpty(this string? input, Func<string, string> transformFunc, string? defaultValue = null)
-    {
-        return input.IsNullOrEmpty() ? defaultValue ?? string.Empty : transformFunc(input);
+        var characters = input.ToCharArray();
+        characters[0] = cultureInfo.TextInfo.ToLower(characters[0]);
+        return new string(characters);
     }
 }

@@ -8,11 +8,10 @@
 namespace Sundew.CommandLine.Internal;
 
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
-internal class ArgumentList : IEnumerable<ReadOnlyMemory<char>>
+internal sealed class ArgumentList
 {
     private readonly IReadOnlyList<ReadOnlyMemory<char>> arguments;
     private int index;
@@ -53,21 +52,47 @@ internal class ArgumentList : IEnumerable<ReadOnlyMemory<char>>
         this.index--;
     }
 
-    public IEnumerator<ReadOnlyMemory<char>> GetEnumerator()
+    public Enumerator GetEnumerator()
     {
-        return this.GetEnumerable().GetEnumerator();
+        return new Enumerator(this);
     }
 
-    IEnumerator IEnumerable.GetEnumerator()
+    /// <summary>
+    /// Enumerates the arguments from the current index and advances the shared index, so that options can consume the arguments that follow them.
+    /// </summary>
+    public struct Enumerator
     {
-        return this.GetEnumerator();
-    }
+        private readonly ArgumentList argumentList;
+        private bool isStarted;
+        private ReadOnlyMemory<char> current;
 
-    private IEnumerable<ReadOnlyMemory<char>> GetEnumerable()
-    {
-        for (; this.index < this.arguments.Count; this.index++)
+        public Enumerator(ArgumentList argumentList)
         {
-            yield return this.arguments[this.index];
+            this.argumentList = argumentList;
+            this.isStarted = false;
+            this.current = default;
+        }
+
+        public ReadOnlyMemory<char> Current => this.current;
+
+        public bool MoveNext()
+        {
+            if (this.isStarted)
+            {
+                this.argumentList.index++;
+            }
+            else
+            {
+                this.isStarted = true;
+            }
+
+            if (this.argumentList.index < this.argumentList.arguments.Count)
+            {
+                this.current = this.argumentList.arguments[this.argumentList.index];
+                return true;
+            }
+
+            return false;
         }
     }
 }

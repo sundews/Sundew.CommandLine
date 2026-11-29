@@ -11,7 +11,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Text;
 using Sundew.Base;
 using Sundew.CommandLine.Internal.Helpers;
@@ -22,13 +21,13 @@ internal class ValueRegistry : IEnumerable<IValue>
     private const string CannotAddAnythingAfterAListOfValuesText = "Cannot add anything after a list of values.";
     private readonly List<IValue> values = new();
 
-    public bool HasValues => this.values.Any();
+    public bool HasValues => this.values.Count > 0;
 
     public void Add(IValue value)
     {
-        var lastValue = this.values.LastOrDefault();
-        if (lastValue != null)
+        if (this.values.Count > 0)
         {
+            var lastValue = this.values[this.values.Count - 1];
             if (!lastValue.IsRequired && value.IsRequired)
             {
                 throw new ArgumentsBuilderException(CannotAddARequiredValueAfterAnOptionalValueText);
@@ -113,9 +112,14 @@ internal class ValueRegistry : IEnumerable<IValue>
         }
     }
 
-    public IEnumerator<IValue> GetEnumerator()
+    public List<IValue>.Enumerator GetEnumerator()
     {
         return this.values.GetEnumerator();
+    }
+
+    IEnumerator<IValue> IEnumerable<IValue>.GetEnumerator()
+    {
+        return this.GetEnumerator();
     }
 
     IEnumerator IEnumerable.GetEnumerator()
@@ -125,6 +129,9 @@ internal class ValueRegistry : IEnumerable<IValue>
 
     public void ResetToDefault(CultureInfo cultureInfo)
     {
-        this.values.ForEach(x => x.ResetToDefault(cultureInfo));
+        foreach (var value in this.values)
+        {
+            value.ResetToDefault(cultureInfo);
+        }
     }
 }

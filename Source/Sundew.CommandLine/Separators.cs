@@ -8,7 +8,6 @@
 namespace Sundew.CommandLine;
 
 using System;
-using System.Text.RegularExpressions;
 using Sundew.CommandLine.Internal;
 
 /// <summary>
@@ -16,7 +15,6 @@ using Sundew.CommandLine.Internal;
 /// </summary>
 public readonly struct Separators
 {
-    private static readonly Regex InvalidSeparatorRegex = new("\"|-");
     private readonly char nameSeparator;
     private readonly char aliasSeparator;
 
@@ -29,12 +27,12 @@ public readonly struct Separators
     {
         this.nameSeparator = nameSeparator;
         this.aliasSeparator = aliasSeparator;
-        if (InvalidSeparatorRegex.IsMatch(nameSeparator.ToString()))
+        if (IsInvalidSeparator(nameSeparator))
         {
             throw new NotSupportedException($"The character: {nameSeparator} is not supported as a argument-value separators.");
         }
 
-        if (InvalidSeparatorRegex.IsMatch(aliasSeparator.ToString()))
+        if (IsInvalidSeparator(aliasSeparator))
         {
             throw new NotSupportedException($"The character: {aliasSeparator} is not supported as a argument-value separators.");
         }
@@ -75,7 +73,7 @@ public readonly struct Separators
     /// <summary>
     /// Gets a value indicating whether the separators is the default value separators.
     /// </summary>
-    public bool IsDefault => Equals(this, default(Separators));
+    public bool IsDefault => this.nameSeparator == Constants.NullCharacter && this.aliasSeparator == Constants.NullCharacter;
 
     /// <summary>
     /// Creates a <see cref="Separators"/> with name and alias set to the specified separators.
@@ -116,5 +114,10 @@ public readonly struct Separators
     public static Separators ForAlias(char aliasSeparator)
     {
         return new Separators(Constants.SpaceCharacter, aliasSeparator);
+    }
+
+    private static bool IsInvalidSeparator(char separator)
+    {
+        return separator is Constants.DoubleQuotesCharacter or Constants.ArgumentStartCharacter;
     }
 }

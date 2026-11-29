@@ -12,7 +12,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using Sundew.Base;
-using Sundew.Base.Text;
 using Sundew.CommandLine.Internal.Extensions;
 using Sundew.CommandLine.Internal.Helpers;
 

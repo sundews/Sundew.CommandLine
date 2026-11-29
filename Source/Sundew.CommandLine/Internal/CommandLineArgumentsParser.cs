@@ -9,7 +9,6 @@ namespace Sundew.CommandLine.Internal;
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using Sundew.Base;
 using Sundew.Base.Text;
@@ -85,12 +84,12 @@ internal class CommandLineArgumentsParser
 
                         hasConsumedArguments = true;
                     }
-                    else if (isNested && hasConsumedArguments && !(argumentsBuilder.RequiredArguments.Any() && Constants.HelpRequestTexts.Contains(argumentMemory, ReadOnlyMemoryCharEqualityComparer.Instance)))
+                    else if (isNested && hasConsumedArguments && !(argumentsBuilder.RequiredArguments.Count > 0 && IsHelpRequest(argument)))
                     {
                         // The outer arguments may define a help token as an option or switch, otherwise they report the help request.
                         return ReturnToOuterArguments(argumentsBuilder, argumentList);
                     }
-                    else if (Constants.HelpRequestTexts.Contains(argumentMemory, ReadOnlyMemoryCharEqualityComparer.Instance))
+                    else if (IsHelpRequest(argument))
                     {
                         return R.Error(new ParserError(ParserErrorType.HelpRequested, HelpRequestedText));
                     }
@@ -103,7 +102,7 @@ internal class CommandLineArgumentsParser
                 }
                 else if (isNested && hasConsumedArguments && !argumentsBuilder.Values.CanDeserialize(valueIndex))
                 {
-                    if (argumentsBuilder.RequiredArguments.Any() && Constants.HelpRequestTexts.Contains(argumentMemory, ReadOnlyMemoryCharEqualityComparer.Instance))
+                    if (argumentsBuilder.RequiredArguments.Count > 0 && IsHelpRequest(argument))
                     {
                         // A help request wins over the missing nested arguments.
                         return R.Error(new ParserError(ParserErrorType.HelpRequested, HelpRequestedText));
@@ -111,7 +110,7 @@ internal class CommandLineArgumentsParser
 
                     return ReturnToOuterArguments(argumentsBuilder, argumentList);
                 }
-                else if (valueIndex == 0 && Constants.HelpRequestTexts.Contains(argumentMemory, ReadOnlyMemoryCharEqualityComparer.Instance))
+                else if (valueIndex == 0 && IsHelpRequest(argument))
                 {
                     // Once a value has been given, a positional "?" is a value, so that generated command lines parse back.
                     return R.Error(new ParserError(ParserErrorType.HelpRequested, HelpRequestedText));
@@ -143,7 +142,7 @@ internal class CommandLineArgumentsParser
             return R.Error(new ParserError(e));
         }
 
-        if (argumentsBuilder.RequiredArguments.Any())
+        if (argumentsBuilder.RequiredArguments.Count > 0)
         {
             return CreateRequiredOptionMissingResult(argumentsBuilder);
         }
@@ -170,10 +169,23 @@ internal class CommandLineArgumentsParser
         return span;
     }
 
+    internal static bool IsHelpRequest(ReadOnlySpan<char> argument)
+    {
+        foreach (var helpRequestText in Constants.HelpRequestTexts)
+        {
+            if (argument.SequenceEqual(helpRequestText.Span))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static RoE<ParserError> ReturnToOuterArguments(ArgumentsBuilder argumentsBuilder, ArgumentList argumentList)
     {
         argumentList.MoveBack();
-        if (argumentsBuilder.RequiredArguments.Any())
+        if (argumentsBuilder.RequiredArguments.Count > 0)
         {
             return CreateRequiredOptionMissingResult(argumentsBuilder);
         }

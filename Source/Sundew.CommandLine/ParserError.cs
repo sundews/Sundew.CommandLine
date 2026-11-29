@@ -9,7 +9,6 @@ namespace Sundew.CommandLine;
 
 using System;
 using System.Text;
-using Sundew.Base.Text;
 using Sundew.CommandLine.Internal;
 
 /// <summary>
@@ -19,6 +18,9 @@ public class ParserError
 {
     private const char SpaceCharacter = ' ';
     private const string UnknownErrorText = "Unknown error";
+    private const string UnknownVerbStartText = "The verb ";
+    private const string UnknownVerbEndText = " is unknown.";
+    private const string RequiredOptionsMissingText = "The required options were missing:";
 
     internal ParserError(ParserErrorType parserErrorType, string message)
     {
@@ -110,7 +112,9 @@ public class ParserError
         {
             case ParserErrorType.UnknownVerb:
                 stringBuilder.Append(SpaceCharacter, indent);
-                stringBuilder.AppendLine($"The verb {parserError.Message} is unknown.");
+                stringBuilder.Append(UnknownVerbStartText);
+                stringBuilder.Append(parserError.Message);
+                stringBuilder.AppendLine(UnknownVerbEndText);
                 break;
             case ParserErrorType.UnknownOption:
                 stringBuilder.Append(SpaceCharacter, indent);
@@ -118,9 +122,10 @@ public class ParserError
                 break;
             case ParserErrorType.RequiredArgumentMissing:
                 stringBuilder.Append(SpaceCharacter, indent);
-                stringBuilder.AppendLine($"The required options were missing:");
+                stringBuilder.AppendLine(RequiredOptionsMissingText);
                 stringBuilder.Append(SpaceCharacter, indent + 1);
-                stringBuilder.AppendLine(parserError.Message.Replace(Environment.NewLine, $"{Environment.NewLine}{SpaceCharacter.Repeat(indent + 1)}"));
+                AppendIndentedLines(stringBuilder, parserError.Message, indent + 1);
+                stringBuilder.AppendLine();
                 break;
             case ParserErrorType.SerializationException:
                 stringBuilder.Append(SpaceCharacter, indent);
@@ -169,5 +174,22 @@ public class ParserError
         }
 
         return true;
+    }
+
+    // Appends the text with each line after the first indented, without building the replaced text first.
+    private static void AppendIndentedLines(StringBuilder stringBuilder, string text, int indent)
+    {
+        var newLine = Environment.NewLine;
+        var startIndex = 0;
+        int newLineIndex;
+        while ((newLineIndex = text.IndexOf(newLine, startIndex, StringComparison.Ordinal)) >= 0)
+        {
+            var endIndex = newLineIndex + newLine.Length;
+            stringBuilder.Append(text, startIndex, endIndex - startIndex);
+            stringBuilder.Append(SpaceCharacter, indent);
+            startIndex = endIndex;
+        }
+
+        stringBuilder.Append(text, startIndex, text.Length - startIndex);
     }
 }

@@ -9,7 +9,7 @@ namespace Sundew.CommandLine.Extensions;
 
 using System;
 using System.Collections.Generic;
-using Sundew.Base.Memory;
+using Sundew.CommandLine.Internal;
 
 /// <summary>
 /// Extends the ReadOnlyMemory of char with Command Line parsing.
@@ -23,54 +23,10 @@ public static class ReadOnlyMemoryExtensions
     /// <returns>The arguments.</returns>
     public static IEnumerable<ReadOnlyMemory<char>> ParseCommandLineArguments(this ReadOnlyMemory<char> input)
     {
-        const char doubleQuote = '\"';
-        const char slash = '\\';
-        const char space = ' ';
-        var isInQuote = false;
-        var isInEscape = false;
-        var previousWasSpace = false;
-        return input.Split(
-            (character, index, splitContext) =>
-            {
-                var actualIsInEscape = isInEscape;
-                var actualPreviousWasSpace = previousWasSpace;
-                isInEscape = false;
-                previousWasSpace = false;
-                switch (character)
-                {
-                    case slash:
-                        if (splitContext.GetNextOrDefault(index) == doubleQuote)
-                        {
-                            isInEscape = true;
-                            return SplitAction.Ignore;
-                        }
-
-                        return SplitAction.Include;
-                    case doubleQuote:
-                        if (!actualIsInEscape)
-                        {
-                            isInQuote = !isInQuote;
-                        }
-
-                        return actualIsInEscape ? SplitAction.Include : SplitAction.Ignore;
-                    case space:
-                        previousWasSpace = true;
-                        if (actualIsInEscape)
-                        {
-                            isInQuote = false;
-                            return SplitAction.Split;
-                        }
-
-                        if (actualPreviousWasSpace)
-                        {
-                            return SplitAction.Ignore;
-                        }
-
-                        return isInQuote ? SplitAction.Include : SplitAction.Split;
-                    default:
-                        return SplitAction.Include;
-                }
-            },
-            SplitOptions.None);
+        var tokenizer = new CommandLineTokenizer(input);
+        while (tokenizer.TryGetNext(out var argument))
+        {
+            yield return argument;
+        }
     }
 }

@@ -11,8 +11,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using Sundew.Base.Collections;
-using Sundew.Base.Equality;
 using Sundew.CommandLine.Internal.Enums;
 using Sundew.CommandLine.Internal.Options;
 using Sundew.CommandLine.Internal.Values;
@@ -24,6 +22,7 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
     private readonly List<IArgumentHelpInfo> helpOptions;
     private List<IArgumentMissingInfo> configuredRequiredArguments = new();
     private bool isConfigured;
+    private bool hasResetErrors;
     private int currentOptionIndex;
 
     public ArgumentsBuilder()
@@ -124,7 +123,7 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
 
     public void AddRequiredList(string? name, string alias, IList<string> list, string helpText, bool useDoubleQuotes = false)
     {
-        this.AddRequiredList(name, alias, list, (x, ci) => x, (x, ci) => x, helpText, useDoubleQuotes);
+        this.AddRequiredList(name, alias, list, SerializeString, DeserializeString, helpText, useDoubleQuotes);
     }
 
     public void AddRequiredList<TValue>(string? name, string alias, IList<TValue> list, Func<TValue, CultureInfo, string> serialize, Func<string, CultureInfo, TValue> deserialize, string helpText, bool useDoubleQuotes = false)
@@ -206,7 +205,7 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
     public void AddOptionalEnum<TEnum>(string? name, string alias, Func<TEnum> getEnumFunc, Action<TEnum> setEnumAction, string helpText, Separators separators = default, string? defaultValueText = null)
         where TEnum : Enum
     {
-        this.AddOptionalEnum(name, alias, getEnumFunc, setEnumAction, Enum.GetValues(typeof(TEnum)).Cast<TEnum>(), helpText, separators, defaultValueText);
+        this.AddOptionalEnum(name, alias, getEnumFunc, setEnumAction, (TEnum[])Enum.GetValues(typeof(TEnum)), helpText, separators, defaultValueText);
     }
 
     public void AddOptionalEnum<TEnum>(string? name, string alias, Func<TEnum> getEnumFunc, Action<TEnum> setEnumAction, IEnumerable<TEnum> options, string helpText, Separators separators = default, string? defaultValueText = null)
@@ -233,7 +232,7 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
 
     public void AddOptionalList(string? name, string alias, IList<string> list, string helpText, bool useDoubleQuotes = false, string? defaultValueText = null)
     {
-        this.AddOptionalList(name, alias, list, (x, ci) => x, (x, ci) => x, helpText, useDoubleQuotes, defaultValueText);
+        this.AddOptionalList(name, alias, list, SerializeString, DeserializeString, helpText, useDoubleQuotes, defaultValueText);
     }
 
     public void AddOptionalList<TValue>(string? name, string alias, IList<TValue> list, Func<TValue, CultureInfo, string> serialize, Func<string, CultureInfo, TValue> deserialize, string helpText, bool useDoubleQuotes = false, string? defaultValueText = null)
@@ -313,7 +312,7 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
 
     public void AddRequiredValues(string name, IList<string> values, string helpText, bool useDoubleQuotes = false)
     {
-        this.AddRequiredValues(name, values, (value, ci) => value, (value, ci) => value, helpText, useDoubleQuotes);
+        this.AddRequiredValues(name, values, SerializeString, DeserializeString, helpText, useDoubleQuotes);
     }
 
     public void AddOptionalValues<TValue>(string name, IList<TValue> values, Func<TValue, CultureInfo, string> serialize, Func<string, CultureInfo, TValue> deserialize, string helpText, bool useDoubleQuotes = false, string? defaultValueText = null)
@@ -336,7 +335,7 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
 
     public void AddOptionalValues(string name, IList<string> values, string helpText, bool useDoubleQuotes = false, string? defaultValueText = null)
     {
-        this.AddOptionalValues(name, values, (value, ci) => value, (value, ci) => value, helpText, useDoubleQuotes, defaultValueText);
+        this.AddOptionalValues(name, values, SerializeString, DeserializeString, helpText, useDoubleQuotes, defaultValueText);
     }
 
     public void PrepareBuilder(IArguments arguments, bool allowReset)
@@ -345,7 +344,7 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
         {
             arguments.Configure(this);
             this.isConfigured = true;
-            this.configuredRequiredArguments = this.RequiredArguments.ToList();
+            this.configuredRequiredArguments = new List<IArgumentMissingInfo>(this.RequiredArguments);
         }
         else if (allowReset)
         {
@@ -355,7 +354,18 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
 
     public SerializationException? GetResetError()
     {
-        return this.options.Values.Concat<object>(this.Values).OfType<IResettable>().Select(x => x.ResetError).FirstOrDefault(x => x != null);
+        // Only a reset sets errors and parsing an argument clears its error, so without errors after the last reset there are none.
+        return this.hasResetErrors ? this.FindResetError() : null;
+    }
+
+    internal static ReadOnlySpan<char> SerializeString(string value, CultureInfo cultureInfo)
+    {
+        return value.AsSpan();
+    }
+
+    internal static string DeserializeString(ReadOnlySpan<char> value, CultureInfo cultureInfo)
+    {
+        return value.ToString();
     }
 
     internal void AddOption(IOption option, Separators separators)
@@ -442,11 +452,41 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
 
     private void ResetToDefault()
     {
-        this.options.Values.Distinct().ForEach(x => x.ResetToDefault(this.CultureInfo));
-        this.switches.Values.Distinct().ForEach(x => x.ResetToDefault(this.CultureInfo));
+        foreach (var option in this.Options)
+        {
+            option.ResetToDefault(this.CultureInfo);
+        }
+
+        foreach (var @switch in this.Switches)
+        {
+            @switch.ResetToDefault(this.CultureInfo);
+        }
+
         this.Values.ResetToDefault(this.CultureInfo);
+        this.hasResetErrors = this.FindResetError() != null;
         this.RequiredArguments.Clear();
         this.RequiredArguments.AddRange(this.configuredRequiredArguments);
+    }
+
+    private SerializationException? FindResetError()
+    {
+        foreach (var option in this.Options)
+        {
+            if (option is IResettable { ResetError: { } resetError })
+            {
+                return resetError;
+            }
+        }
+
+        foreach (var value in this.Values)
+        {
+            if (value is IResettable { ResetError: { } resetError })
+            {
+                return resetError;
+            }
+        }
+
+        return null;
     }
 
     private void AddValue(IValue value)
