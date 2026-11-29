@@ -60,6 +60,35 @@ public class SeparatorTests
     }
 
     [Test]
+    [Arguments("-t:5 file.txt")]
+    [Arguments("--total:5 file.txt")]
+    [Arguments("-n -s:4 -t:5 file.txt")]
+    public async Task ParseAsync_When_SettingsSpecifyAColonSeparator_Then_OptionsShouldUseIt(string commandLine)
+    {
+        var testee = new CommandLineParser<int, int>(new Settings(Separators.Create(':', ':')));
+        var arguments = testee.WithArguments(new TotalArguments(), arguments => R.Success(0));
+
+        var result = await testee.ParseAsync(commandLine);
+
+        result.IsSuccess.Should().BeTrue(result.IsSuccess ? string.Empty : result.Error.ToString());
+        arguments.Total.Should().Be(5);
+        arguments.File.Should().Be("file.txt");
+    }
+
+    [Test]
+    public async Task ParseAsync_When_AnOptionSpecifiesItsOwnColonSeparator_Then_ItShouldBeParsed()
+    {
+        var testee = new CommandLineParser<int, int>();
+        var arguments = testee.WithArguments(new OwnSeparatorArguments(), arguments => R.Success(0));
+
+        var result = await testee.ParseAsync("-u:http://a=b --name x");
+
+        result.IsSuccess.Should().BeTrue(result.IsSuccess ? string.Empty : result.Error.ToString());
+        arguments.Url.Should().Be("http://a=b");
+        arguments.Name.Should().Be("x");
+    }
+
+    [Test]
     public void CreateHelpText_When_SettingsSpecifySeparators_Then_TheHelpTextShouldShowThem()
     {
         var testee = new CommandLineParser<int, int>(EqualSignSettings);
@@ -69,6 +98,21 @@ public class SeparatorTests
 
         result.Should().Contain("-t=");
         result.Should().Contain("--total=");
+    }
+
+    private sealed class OwnSeparatorArguments : IArguments
+    {
+        public string? Url { get; private set; }
+
+        public string? Name { get; private set; }
+
+        public string HelpText => "An option with its own separator.";
+
+        public void Configure(IArgumentsBuilder argumentsBuilder)
+        {
+            argumentsBuilder.AddOptional("u", "url", () => this.Url, value => this.Url = value, "The url.", separators: Separators.Create(':', ':'));
+            argumentsBuilder.AddOptional("n", "name", () => this.Name, value => this.Name = value, "The name.");
+        }
     }
 
     private sealed class TotalArguments : IArguments

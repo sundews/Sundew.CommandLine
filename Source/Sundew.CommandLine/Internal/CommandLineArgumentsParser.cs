@@ -36,9 +36,7 @@ internal class CommandLineArgumentsParser
                 if (!argument.IsEmpty && argument[0] == Constants.ArgumentStartCharacter)
                 {
                     var actualArgument = argumentMemory;
-                    var argumentValueSeparatorIndex = argument.IndexOf(
-                        Constants.EqualSignText.AsSpan(),
-                        StringComparison.OrdinalIgnoreCase);
+                    var argumentValueSeparatorIndex = argument.IndexOfAny(argumentsBuilder.ValueSeparators.AsSpan());
                     if (argumentValueSeparatorIndex > -1)
                     {
                         argumentValueSeparatorIndex++;
@@ -87,13 +85,14 @@ internal class CommandLineArgumentsParser
 
                         hasConsumedArguments = true;
                     }
+                    else if (isNested && hasConsumedArguments && !(argumentsBuilder.RequiredArguments.Any() && Constants.HelpRequestTexts.Contains(argumentMemory, ReadOnlyMemoryCharEqualityComparer.Instance)))
+                    {
+                        // The outer arguments may define a help token as an option or switch, otherwise they report the help request.
+                        return ReturnToOuterArguments(argumentsBuilder, argumentList);
+                    }
                     else if (Constants.HelpRequestTexts.Contains(argumentMemory, ReadOnlyMemoryCharEqualityComparer.Instance))
                     {
                         return R.Error(new ParserError(ParserErrorType.HelpRequested, HelpRequestedText));
-                    }
-                    else if (isNested && hasConsumedArguments)
-                    {
-                        return ReturnToOuterArguments(argumentsBuilder, argumentList);
                     }
                     else
                     {
@@ -144,14 +143,14 @@ internal class CommandLineArgumentsParser
             return R.Error(new ParserError(e));
         }
 
-        if (argumentsBuilder.GetResetError() is { } resetError)
-        {
-            return R.Error(new ParserError(resetError));
-        }
-
         if (argumentsBuilder.RequiredArguments.Any())
         {
             return CreateRequiredOptionMissingResult(argumentsBuilder);
+        }
+
+        if (argumentsBuilder.GetResetError() is { } resetError)
+        {
+            return R.Error(new ParserError(resetError));
         }
 
         return R.Success();

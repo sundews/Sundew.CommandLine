@@ -96,6 +96,56 @@ public class ParserReuseTests
         arguments.Number.Should().BeNull();
     }
 
+    [Test]
+    [Arguments("")]
+    [Arguments("-x")]
+    [Arguments("-h")]
+    public async Task ParseAsync_When_ADefaultCouldNotBeRestored_Then_LaterParsesShouldReportItUntilTheArgumentIsGivenAgain(string secondCommandLine)
+    {
+        var testee = new CommandLineParser<int, int>();
+        var arguments = testee.WithArguments(new NullableArguments(), arguments => R.Success(0));
+
+        var firstResult = await testee.ParseAsync("-c 5 7");
+        await testee.ParseAsync(secondCommandLine);
+        var thirdResult = await testee.ParseAsync("8");
+        var fourthResult = await testee.ParseAsync("-c 6 9");
+
+        firstResult.IsSuccess.Should().BeTrue();
+        thirdResult.IsSuccess.Should().BeFalse();
+        thirdResult.Error!.Type.Should().Be(ParserErrorType.SerializationException);
+        fourthResult.IsSuccess.Should().BeTrue(fourthResult.IsSuccess ? string.Empty : fourthResult.Error.ToString());
+        arguments.Count.Should().Be(6);
+        arguments.Number.Should().Be(9);
+    }
+
+    [Test]
+    public async Task ParseAsync_When_ADefaultCouldNotBeRestoredAndARequiredArgumentIsMissing_Then_ResultShouldBeRequiredArgumentMissing()
+    {
+        var testee = new CommandLineParser<int, int>();
+        testee.WithArguments(new RequiredAndNullableArguments(), arguments => R.Success(0));
+
+        var firstResult = await testee.ParseAsync("-u me -c 5");
+        var secondResult = await testee.ParseAsync(string.Empty);
+
+        firstResult.IsSuccess.Should().BeTrue();
+        secondResult.Error!.Type.Should().Be(ParserErrorType.RequiredArgumentMissing);
+    }
+
+    private sealed class RequiredAndNullableArguments : IArguments
+    {
+        public string User { get; private set; } = string.Empty;
+
+        public int? Count { get; private set; }
+
+        public string HelpText => "A required option and an option whose default cannot be deserialized.";
+
+        public void Configure(IArgumentsBuilder argumentsBuilder)
+        {
+            argumentsBuilder.AddRequired("u", "user", () => this.User, value => this.User = value, "The user.");
+            argumentsBuilder.AddOptional("c", "count", ci => this.Count?.ToString(ci) ?? string.Empty, (value, ci) => this.Count = int.Parse(value, NumberStyles.Integer, ci), "The count.");
+        }
+    }
+
     private sealed class Arguments : IArguments
     {
         public string Name { get; private set; } = string.Empty;

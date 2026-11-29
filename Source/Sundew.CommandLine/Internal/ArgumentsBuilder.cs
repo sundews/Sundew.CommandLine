@@ -35,6 +35,8 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
 
     public List<IArgumentMissingInfo> RequiredArguments { get; } = new();
 
+    public string ValueSeparators { get; private set; } = Constants.EqualSignText;
+
     public ArgumentRegistry<IOption> Options { get; }
 
     public IReadOnlyList<IArgumentHelpInfo> HelpOptions => this.helpOptions;
@@ -365,12 +367,14 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
         if (!isNameNullOrEmpty)
         {
             var isAddingNameSeparator = !char.IsWhiteSpace(separators.NameSeparator);
+            this.AddValueSeparator(isAddingNameSeparator, separators.NameSeparator);
             this.options.Add($"-{option.Name}{(isAddingNameSeparator ? separators.NameSeparator.ToString() : string.Empty)}".AsMemory(), option);
         }
 
         if (!isAliasNullOrEmpty)
         {
             var isAddingAliasSeparator = !char.IsWhiteSpace(separators.AliasSeparator);
+            this.AddValueSeparator(isAddingAliasSeparator, separators.AliasSeparator);
             this.options.Add($"--{option.Alias}{(isAddingAliasSeparator ? separators.AliasSeparator.ToString() : string.Empty)}".AsMemory(), option);
         }
 
@@ -425,6 +429,14 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
         if (isNameNullOrEmpty && isAliasNullOrEmpty)
         {
             throw new NotSupportedException("Both name and alias cannot be null or empty.");
+        }
+    }
+
+    private void AddValueSeparator(bool isAddingSeparator, char separator)
+    {
+        if (isAddingSeparator && this.ValueSeparators.IndexOf(separator) < 0)
+        {
+            this.ValueSeparators += separator;
         }
     }
 

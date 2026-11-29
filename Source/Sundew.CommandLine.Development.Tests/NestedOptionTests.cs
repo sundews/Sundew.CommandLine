@@ -118,6 +118,40 @@ public class NestedOptionTests
         result.Error!.Type.Should().Be(expectedErrorType);
     }
 
+    [Test]
+    [Arguments("-l -u me -h host")]
+    [Arguments("-h host -l -u me")]
+    [Arguments("-l -u me -? -h host")]
+    public async Task ParseAsync_When_AnOuterOptionOrSwitchNamedLikeAHelpTokenFollowsANestedOption_Then_ItShouldBeParsed(string commandLine)
+    {
+        var testee = new CommandLineParser<int, int>();
+        var arguments = testee.WithArguments(new HostArguments(), arguments => R.Success(0));
+
+        var result = await testee.ParseAsync(commandLine);
+
+        result.IsSuccess.Should().BeTrue(result.IsSuccess ? string.Empty : result.Error.ToString());
+        arguments.Host.Should().Be("host");
+        arguments.Login!.User.Should().Be("me");
+    }
+
+    private sealed class HostArguments : IArguments
+    {
+        public string Host { get; private set; } = string.Empty;
+
+        public bool IsQuestion { get; private set; }
+
+        public Login? Login { get; private set; }
+
+        public string HelpText => "Arguments with an option named like a help token.";
+
+        public void Configure(IArgumentsBuilder argumentsBuilder)
+        {
+            argumentsBuilder.AddRequired("h", "host", () => this.Host, value => this.Host = value, "The host.");
+            argumentsBuilder.AddSwitch("?", "question", this.IsQuestion, value => this.IsQuestion = value, "A switch named like a help token.");
+            argumentsBuilder.AddOptional("l", "login", this.Login, () => new Login(), value => this.Login = value, "A login.");
+        }
+    }
+
     private sealed class OuterWithList : IArguments
     {
         public List<string> Files { get; } = new();

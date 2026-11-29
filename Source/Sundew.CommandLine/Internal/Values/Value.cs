@@ -60,7 +60,7 @@ internal class Value : IValue, IResettable
 
     public void ResetToDefault(CultureInfo cultureInfo)
     {
-        this.ResetError = DefaultValueHelper.Reset(this, this.deserialize, this.defaultValue, this.hasBeenSet, cultureInfo);
+        this.ResetError = DefaultValueHelper.Reset(this, this.deserialize, this.defaultValue, this.hasBeenSet || this.ResetError != null, cultureInfo);
         this.hasBeenSet = false;
     }
 
