@@ -34,6 +34,8 @@ internal static class Constants
     public const string RequiredText = "Required";
     public const string OptionArgumentMissingFormat = "The argument for the option: {0} is missing.";
     public const string UnknownOptionFormat = "The option does not exist: {0}";
+    public const string DefaultValueResetErrorFormat = "The default value of {0} could not be restored from: {1}";
+    public const string TooManyValuesFormat = "Too many values, the value was not expected: {0}";
     public const string InnerInvalidOptionFormat = "Inner option does not exist while parsing: {0} with argument: {1}.";
     public const string InnerParserErrorFormat = "Inner parser error occured while parsing: {0} with argument: {1}.";
     public const string InnerInfoErrorFormat = "Inner info error occured while parsing: {0} with argument: {1}.";

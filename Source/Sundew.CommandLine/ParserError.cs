@@ -150,6 +150,10 @@ public class ParserError
                 stringBuilder.Append(SpaceCharacter, indent);
                 stringBuilder.AppendLine(parserError.Message);
                 break;
+            case ParserErrorType.TooManyValues:
+                stringBuilder.Append(SpaceCharacter, indent);
+                stringBuilder.AppendLine(parserError.Message);
+                break;
             case ParserErrorType.ArgumentsAndVerbsAreNotConfigured:
                 stringBuilder.Append(SpaceCharacter, indent);
                 stringBuilder.AppendLine(parserError.Message);

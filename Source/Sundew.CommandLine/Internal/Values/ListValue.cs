@@ -70,6 +70,11 @@ internal sealed class ListValue<TValue> : IValue, IListSerializationInfo<TValue>
         this.List.AddRange(this.DefaultList);
     }
 
+    public void SerializeDefaultTo(StringBuilder stringBuilder, Settings settings)
+    {
+        SerializationHelper.SerializeTo(this, this.DefaultList, stringBuilder, settings, null);
+    }
+
     public RoE<GeneratorError> SerializeTo(StringBuilder stringBuilder, Settings settings)
     {
         var wasSerialized = SerializationHelper.SerializeTo(this, this.List, stringBuilder, settings, null);
@@ -81,18 +86,14 @@ internal sealed class ListValue<TValue> : IValue, IListSerializationInfo<TValue>
         return R.Success();
     }
 
-    public RoE<ParserError> DeserializeFrom(ReadOnlySpan<char> argument, ArgumentList argumentList, Settings settings)
+    public RoE<ParserError> DeserializeFrom(ReadOnlySpan<char> argument, bool isFirstArgument, Settings settings)
     {
-        this.List.Clear();
-        SerializationHelper.DeserializeTo(this.List, this.deserialize, argument, settings);
-        if (argumentList.TryMoveNext(out _))
+        if (isFirstArgument)
         {
-            foreach (var nextArgument in argumentList)
-            {
-                SerializationHelper.DeserializeTo(this.List, this.deserialize, CommandLineArgumentsParser.RemoveValueEscapeIfNeeded(nextArgument.Span), settings);
-            }
+            this.List.Clear();
         }
 
+        SerializationHelper.DeserializeTo(this.List, this.deserialize, argument, settings);
         return R.Success();
     }
 

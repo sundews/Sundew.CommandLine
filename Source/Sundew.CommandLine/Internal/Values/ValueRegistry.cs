@@ -7,6 +7,7 @@
 
 namespace Sundew.CommandLine.Internal.Values;
 
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -42,24 +43,46 @@ internal class ValueRegistry : IEnumerable<IValue>
         this.values.Add(value);
     }
 
-    public RoE<ParserError> DeserializeFrom(ArgumentsBuilder argumentsBuilder, ArgumentList argumentList, Settings settings)
+    /// <summary>
+    /// Determines whether another value can be deserialized.
+    /// </summary>
+    /// <param name="valueIndex">The number of values deserialized so far in the current parse.</param>
+    /// <returns><c>true</c>, if a value is left or the last value is a list, otherwise <c>false</c>.</returns>
+    public bool CanDeserialize(int valueIndex)
     {
-        RoE<ParserError> result = R.Success();
-        var valueIndex = 0;
-        foreach (var argument in argumentList)
-        {
-            var value = this.values[valueIndex];
-            result = value.DeserializeFrom(CommandLineArgumentsParser.RemoveValueEscapeIfNeeded(argument.Span), argumentList, settings);
-            if (!result)
-            {
-                return result;
-            }
+        return valueIndex < this.values.Count || (valueIndex > 0 && valueIndex == this.values.Count && this.values[valueIndex - 1].IsList);
+    }
 
-            argumentsBuilder.RequiredArguments.Remove(value);
-            if (!value.IsList)
-            {
-                valueIndex++;
-            }
+    /// <summary>
+    /// Deserializes a single positional argument into the next value.
+    /// A list value is always the last value, so once it has received its first argument, <paramref name="valueIndex"/> equals the number of values and the remaining arguments are added to it.
+    /// </summary>
+    /// <param name="argumentsBuilder">The arguments builder.</param>
+    /// <param name="argument">The argument.</param>
+    /// <param name="valueIndex">The number of values deserialized so far in the current parse.</param>
+    /// <param name="settings">The settings.</param>
+    /// <returns>The result.</returns>
+    public RoE<ParserError> DeserializeFrom(ArgumentsBuilder argumentsBuilder, ReadOnlySpan<char> argument, ref int valueIndex, Settings settings)
+    {
+        if (!this.CanDeserialize(valueIndex))
+        {
+            return R.Error(new ParserError(
+                ParserErrorType.TooManyValues,
+                string.Format(settings.CultureInfo, Constants.TooManyValuesFormat, argument.ToString())));
+        }
+
+        var isFirstArgument = valueIndex < this.values.Count;
+        var value = isFirstArgument ? this.values[valueIndex] : this.values[valueIndex - 1];
+        var result = value.DeserializeFrom(CommandLineArgumentsParser.RemoveValueEscapeIfNeeded(argument), isFirstArgument, settings);
+        if (!result)
+        {
+            return result;
+        }
+
+        argumentsBuilder.RequiredArguments.Remove(value);
+        if (isFirstArgument)
+        {
+            valueIndex++;
         }
 
         return result;

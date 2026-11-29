@@ -15,13 +15,14 @@ using Sundew.Base;
 using Sundew.CommandLine.Internal.Extensions;
 using Sundew.CommandLine.Internal.Helpers;
 
-internal sealed class Option : IOption
+internal sealed class Option : IOption, IResettable
 {
     private readonly Deserialize deserialize;
     private readonly Serialize serialize;
     private readonly bool useDoubleQuotes;
     private readonly string? defaultValueHelpText;
     private readonly string defaultValue;
+    private bool hasBeenSet;
 
     public Option(
         string? name,
@@ -68,6 +69,8 @@ internal sealed class Option : IOption
 
     public string Usage { get; }
 
+    public SerializationException? ResetError { get; private set; }
+
     public IReadOnlyList<string> HelpLines { get; }
 
     public Separators Separators { get; }
@@ -104,6 +107,8 @@ internal sealed class Option : IOption
         try
         {
             this.deserialize(value, settings.CultureInfo);
+            this.hasBeenSet = true;
+            this.ResetError = null;
             return R.Success();
         }
         catch (Exception e)
@@ -127,7 +132,8 @@ internal sealed class Option : IOption
 
     public void ResetToDefault(CultureInfo cultureInfo)
     {
-        this.deserialize(this.defaultValue.AsSpan(), cultureInfo);
+        this.ResetError = DefaultValueHelper.Reset(this, this.deserialize, this.defaultValue, this.hasBeenSet, cultureInfo);
+        this.hasBeenSet = false;
     }
 
     public void AppendDefaultText(StringBuilder stringBuilder, Settings settings, bool isNested)

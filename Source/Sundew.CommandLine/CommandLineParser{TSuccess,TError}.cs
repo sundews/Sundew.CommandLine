@@ -339,6 +339,8 @@ public sealed class CommandLineParser<TSuccess, TError> : ICommandLineParser<TSu
         where TArguments : IArguments
     {
         var argumentsBuilder = argumentsBuilderProvider.Builder;
+        argumentsBuilder.CultureInfo = this.Settings.CultureInfo;
+        argumentsBuilder.Separators = this.Settings.Separators;
         argumentsBuilder.PrepareBuilder(argumentsDefinition, true);
 
         var result = this.commandLineArgumentsParser.Parse(argumentsBuilder, this.Settings, argumentList, false);

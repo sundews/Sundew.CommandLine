@@ -16,7 +16,7 @@ using Sundew.Base.Text;
 using Sundew.CommandLine.Internal.Extensions;
 using Sundew.CommandLine.Internal.Helpers;
 
-internal class Value : IValue
+internal class Value : IValue, IResettable
 {
     private readonly Serialize serialize;
     private readonly Deserialize deserialize;
@@ -56,12 +56,15 @@ internal class Value : IValue
 
     public string? DefaultValueHelpText { get; }
 
+    public SerializationException? ResetError { get; private set; }
+
     public void ResetToDefault(CultureInfo cultureInfo)
     {
-        this.deserialize(this.defaultValue.AsSpan(), cultureInfo);
+        this.ResetError = DefaultValueHelper.Reset(this, this.deserialize, this.defaultValue, this.hasBeenSet, cultureInfo);
+        this.hasBeenSet = false;
     }
 
-    public RoE<ParserError> DeserializeFrom(ReadOnlySpan<char> argument, ArgumentList argumentList, Settings settings)
+    public RoE<ParserError> DeserializeFrom(ReadOnlySpan<char> argument, bool isFirstArgument, Settings settings)
     {
         if (this.hasBeenSet)
         {
@@ -78,6 +81,7 @@ internal class Value : IValue
         }
 
         this.hasBeenSet = true;
+        this.ResetError = null;
         return R.Success();
     }
 
@@ -94,17 +98,29 @@ internal class Value : IValue
             return R.Success();
         }
 
-        SerializationHelper.AppendQuotes(stringBuilder, this.useDoubleQuotes);
-        SerializationHelper.EscapeValuesIfNeeded(stringBuilder, serializedValue);
-        stringBuilder.Append(serializedValue);
-        SerializationHelper.AppendQuotes(stringBuilder, this.useDoubleQuotes);
-
+        this.AppendSerializedValue(stringBuilder, serializedValue);
         return R.Success();
+    }
+
+    public void SerializeDefaultTo(StringBuilder stringBuilder, Settings settings)
+    {
+        if (this.defaultValue.Length > 0)
+        {
+            this.AppendSerializedValue(stringBuilder, this.defaultValue.AsSpan());
+        }
     }
 
     public void AppendMissingArgumentsHint(StringBuilder stringBuilder)
     {
         stringBuilder.AppendLine(this.Usage);
+    }
+
+    private void AppendSerializedValue(StringBuilder stringBuilder, ReadOnlySpan<char> serializedValue)
+    {
+        SerializationHelper.AppendQuotes(stringBuilder, this.useDoubleQuotes);
+        SerializationHelper.EscapeValuesIfNeeded(stringBuilder, serializedValue);
+        stringBuilder.Append(serializedValue);
+        SerializationHelper.AppendQuotes(stringBuilder, this.useDoubleQuotes);
     }
 
     private ReadOnlySpan<char> SerializeValue(Settings settings)

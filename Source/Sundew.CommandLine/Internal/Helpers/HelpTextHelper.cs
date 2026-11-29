@@ -60,9 +60,10 @@ internal static class HelpTextHelper
         var indentationText = GetIndentationText(GetIndentation(indent) + additionalIndentation + 1);
         stringBuilder.AppendFormat(
             settings.CultureInfo,
-            $@" {{0,{maxNamePadRight}}}{Constants.HelpSeparator}{{1,{maxHelpTextPadRight}}}{Constants.HelpSeparator}{defaultOrRequiredText}",
+            $@" {{0,{maxNamePadRight}}}{Constants.HelpSeparator}{{1,{maxHelpTextPadRight}}}{Constants.HelpSeparator}{{2}}",
             $"{indentationText}{Constants.LessThanText}{value.Name}{Constants.GreaterThanText}",
-            value.HelpLines[0]);
+            value.HelpLines[0],
+            defaultOrRequiredText);
         stringBuilder.AppendLine();
         for (int i = 1; i < value.HelpLines.Count; i++)
         {
@@ -129,7 +130,7 @@ internal static class HelpTextHelper
         }
 
         var stringBuilder = new StringBuilder();
-        value.SerializeTo(stringBuilder, settings);
+        value.SerializeDefaultTo(stringBuilder, settings);
         var defaultText = stringBuilder.ToString();
         if (string.IsNullOrWhiteSpace(defaultText))
         {
@@ -139,8 +140,9 @@ internal static class HelpTextHelper
         return Constants.DefaultText + defaultText;
     }
 
-    public static string[] GetHelpLines(string helpText)
+    public static string[] GetHelpLines(string? helpText)
     {
-        return helpText.Replace(Strings.WindowsNewLine, Strings.UnixNewLine).Split(new[] { Strings.UnixNewLine }, StringSplitOptions.RemoveEmptyEntries);
+        var helpLines = (helpText ?? string.Empty).Replace(Strings.WindowsNewLine, Strings.UnixNewLine).Split(new[] { Strings.UnixNewLine }, StringSplitOptions.RemoveEmptyEntries);
+        return helpLines.Length == 0 ? new[] { string.Empty } : helpLines;
     }
 }

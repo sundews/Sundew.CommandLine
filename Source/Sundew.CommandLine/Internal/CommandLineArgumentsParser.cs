@@ -28,7 +28,8 @@ internal class CommandLineArgumentsParser
         {
             argumentsBuilder.CultureInfo = settings.CultureInfo;
             argumentsBuilder.Separators = settings.Separators;
-            RoE<ParserError>? currentResult = null;
+            var valueIndex = 0;
+            var hasConsumedArguments = false;
             foreach (var argumentMemory in argumentList)
             {
                 var argument = argumentMemory.Span;
@@ -74,7 +75,7 @@ internal class CommandLineArgumentsParser
                             return deserializedResult;
                         }
 
-                        currentResult = deserializedResult;
+                        hasConsumedArguments = true;
                     }
                     else if (argumentsBuilder.Switches.TryGet(argumentMemory, out var @switch))
                     {
@@ -83,27 +84,16 @@ internal class CommandLineArgumentsParser
                         {
                             argumentsBuilder.RequiredArguments.Remove(@switch.Owner);
                         }
-                    }
-                    else if (currentResult != null)
-                    {
-                        if (isNested)
-                        {
-                            argumentList.MoveBack();
-                            if (argumentsBuilder.RequiredArguments.Any())
-                            {
-                                return CreateRequiredOptionMissingResult(argumentsBuilder);
-                            }
 
-                            return currentResult.Value;
-                        }
-
-                        return R.Error(new ParserError(
-                            ParserErrorType.UnknownOption,
-                            string.Format(settings.CultureInfo, Constants.UnknownOptionFormat, argument.ToString())));
+                        hasConsumedArguments = true;
                     }
                     else if (Constants.HelpRequestTexts.Contains(argumentMemory, ReadOnlyMemoryCharEqualityComparer.Instance))
                     {
                         return R.Error(new ParserError(ParserErrorType.HelpRequested, HelpRequestedText));
+                    }
+                    else if (isNested && hasConsumedArguments)
+                    {
+                        return ReturnToOuterArguments(argumentsBuilder, argumentList);
                     }
                     else
                     {
@@ -112,13 +102,36 @@ internal class CommandLineArgumentsParser
                             string.Format(settings.CultureInfo, Constants.UnknownOptionFormat, argument.ToString())));
                     }
                 }
-                else if (Constants.HelpRequestTexts.Contains(argumentMemory, ReadOnlyMemoryCharEqualityComparer.Instance))
+                else if (isNested && hasConsumedArguments && !argumentsBuilder.Values.CanDeserialize(valueIndex))
                 {
+                    if (argumentsBuilder.RequiredArguments.Any() && Constants.HelpRequestTexts.Contains(argumentMemory, ReadOnlyMemoryCharEqualityComparer.Instance))
+                    {
+                        // A help request wins over the missing nested arguments.
+                        return R.Error(new ParserError(ParserErrorType.HelpRequested, HelpRequestedText));
+                    }
+
+                    return ReturnToOuterArguments(argumentsBuilder, argumentList);
+                }
+                else if (valueIndex == 0 && Constants.HelpRequestTexts.Contains(argumentMemory, ReadOnlyMemoryCharEqualityComparer.Instance))
+                {
+                    // Once a value has been given, a positional "?" is a value, so that generated command lines parse back.
                     return R.Error(new ParserError(ParserErrorType.HelpRequested, HelpRequestedText));
+                }
+                else if (argumentsBuilder.Values.CanDeserialize(valueIndex))
+                {
+                    var valueResult = argumentsBuilder.Values.DeserializeFrom(argumentsBuilder, argument, ref valueIndex, settings);
+                    if (!valueResult)
+                    {
+                        return valueResult;
+                    }
+
+                    hasConsumedArguments = true;
                 }
                 else if (argumentsBuilder.Values.HasValues)
                 {
-                    argumentsBuilder.Values.DeserializeFrom(argumentsBuilder, argumentList, settings);
+                    return R.Error(new ParserError(
+                        ParserErrorType.TooManyValues,
+                        string.Format(settings.CultureInfo, Constants.TooManyValuesFormat, argument.ToString())));
                 }
                 else
                 {
@@ -129,6 +142,11 @@ internal class CommandLineArgumentsParser
         catch (SerializationException e)
         {
             return R.Error(new ParserError(e));
+        }
+
+        if (argumentsBuilder.GetResetError() is { } resetError)
+        {
+            return R.Error(new ParserError(resetError));
         }
 
         if (argumentsBuilder.RequiredArguments.Any())
@@ -151,6 +169,17 @@ internal class CommandLineArgumentsParser
         }
 
         return span;
+    }
+
+    private static RoE<ParserError> ReturnToOuterArguments(ArgumentsBuilder argumentsBuilder, ArgumentList argumentList)
+    {
+        argumentList.MoveBack();
+        if (argumentsBuilder.RequiredArguments.Any())
+        {
+            return CreateRequiredOptionMissingResult(argumentsBuilder);
+        }
+
+        return R.Success();
     }
 
     private static RoE<ParserError> CreateRequiredOptionMissingResult(ArgumentsBuilder argumentsBuilder)

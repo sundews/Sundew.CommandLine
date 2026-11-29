@@ -21,7 +21,9 @@ internal interface IValue : IArgumentInfo, IArgumentMissingInfo
 
     string? DefaultValueHelpText { get; }
 
-    RoE<ParserError> DeserializeFrom(ReadOnlySpan<char> argument, ArgumentList argumentList, Settings settings);
+    RoE<ParserError> DeserializeFrom(ReadOnlySpan<char> argument, bool isFirstArgument, Settings settings);
 
     RoE<GeneratorError> SerializeTo(StringBuilder stringBuilder, Settings settings);
+
+    void SerializeDefaultTo(StringBuilder stringBuilder, Settings settings);
 }

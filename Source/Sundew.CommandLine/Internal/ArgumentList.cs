@@ -25,7 +25,7 @@ internal class ArgumentList : IEnumerable<ReadOnlyMemory<char>>
 
     public bool TryPeek([MaybeNullWhen(false), NotNullWhen(true)] out ReadOnlyMemory<char> argument)
     {
-        if (this.index + 1 < this.arguments.Count)
+        if (this.index < this.arguments.Count)
         {
             argument = this.arguments[this.index];
             return true;

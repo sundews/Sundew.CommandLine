@@ -105,7 +105,7 @@ internal class ListOption<TValue> : IOption, IListSerializationInfo<TValue>
             foreach (var argument in argumentList)
             {
                 var argumentSpan = argument.Span;
-                if (argumentSpan[0] == Constants.ArgumentStartCharacter)
+                if (!argumentSpan.IsEmpty && argumentSpan[0] == Constants.ArgumentStartCharacter)
                 {
                     argumentList.MoveBack();
                     break;
@@ -146,6 +146,7 @@ internal class ListOption<TValue> : IOption, IListSerializationInfo<TValue>
         {
             stringBuilder.Append(Constants.DefaultText);
             stringBuilder.Append(this.defaultValueHelpText);
+            return;
         }
 
         stringBuilder.Append(Constants.DefaultText);

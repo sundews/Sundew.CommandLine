@@ -22,6 +22,7 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
     private readonly Dictionary<ReadOnlyMemory<char>, IOption> options = new(ReadOnlyMemoryCharEqualityComparer.Instance);
     private readonly Dictionary<ReadOnlyMemory<char>, Switch> switches = new(ReadOnlyMemoryCharEqualityComparer.Instance);
     private readonly List<IArgumentHelpInfo> helpOptions;
+    private List<IArgumentMissingInfo> configuredRequiredArguments = new();
     private bool isConfigured;
     private int currentOptionIndex;
 
@@ -342,11 +343,17 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
         {
             arguments.Configure(this);
             this.isConfigured = true;
+            this.configuredRequiredArguments = this.RequiredArguments.ToList();
         }
         else if (allowReset)
         {
             this.ResetToDefault();
         }
+    }
+
+    public SerializationException? GetResetError()
+    {
+        return this.options.Values.Concat<object>(this.Values).OfType<IResettable>().Select(x => x.ResetError).FirstOrDefault(x => x != null);
     }
 
     internal void AddOption(IOption option, Separators separators)
@@ -426,6 +433,8 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
         this.options.Values.Distinct().ForEach(x => x.ResetToDefault(this.CultureInfo));
         this.switches.Values.Distinct().ForEach(x => x.ResetToDefault(this.CultureInfo));
         this.Values.ResetToDefault(this.CultureInfo);
+        this.RequiredArguments.Clear();
+        this.RequiredArguments.AddRange(this.configuredRequiredArguments);
     }
 
     private void AddValue(IValue value)

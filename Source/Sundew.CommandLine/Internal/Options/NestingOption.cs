@@ -20,7 +20,6 @@ internal class NestingOption<TOptions> : IOption
     private readonly TOptions? options;
     private readonly Func<TOptions> getDefault;
     private readonly Action<TOptions> setOptions;
-    private readonly ArgumentsBuilder argumentsBuilder = new();
 
     public NestingOption(
         string? name,
@@ -136,6 +135,8 @@ internal class NestingOption<TOptions> : IOption
                 return result;
             case ParserErrorType.InvalidStartIndex:
                 return result;
+            case ParserErrorType.TooManyValues:
+                return result;
             case ParserErrorType.ArgumentsAndVerbsAreNotConfigured:
                 return result;
             case ParserErrorType.ArgumentsNotConfiguredOrUnknownVerb:
@@ -154,7 +155,7 @@ internal class NestingOption<TOptions> : IOption
     public void AppendHelpText(StringBuilder stringBuilder, Settings settings, int indent, TextSizes textSizes, bool isForVerb, bool isForNested)
     {
         HelpTextHelper.AppendHelpText(stringBuilder, settings, this, indent, textSizes.NameMaxLength, textSizes.AliasMaxLength, textSizes.HelpTextMaxLength, false, isForNested);
-        var argumentsBuilder = new ArgumentsBuilder { Separators = settings.Separators };
+        var argumentsBuilder = new ArgumentsBuilder { Separators = settings.Separators, CultureInfo = settings.CultureInfo };
         var defaultOptions = this.options ?? this.getDefault();
         defaultOptions.Configure(argumentsBuilder);
         CommandLineHelpGenerator.AppendCommandLineHelpText(argumentsBuilder, stringBuilder, textSizes, indent + 1, isForVerb, settings, true);
@@ -167,7 +168,7 @@ internal class NestingOption<TOptions> : IOption
 
     public void ResetToDefault(CultureInfo cultureInfo)
     {
-        this.setOptions(this.getDefault());
+        this.setOptions(this.options!);
     }
 
     public void AppendDefaultText(StringBuilder stringBuilder, Settings settings, bool isNested)
@@ -194,7 +195,9 @@ internal class NestingOption<TOptions> : IOption
 
     private RoE<ParserError> DeserializeValue(CommandLineArgumentsParser commandLineArgumentsParser, ArgumentList argumentList, TOptions options, Settings settings)
     {
-        this.argumentsBuilder.PrepareBuilder(options, true);
-        return commandLineArgumentsParser.Parse(this.argumentsBuilder, settings, argumentList, true);
+        // A new builder per occurrence binds the arguments to the options instance that is passed to setOptions.
+        var argumentsBuilder = new ArgumentsBuilder { CultureInfo = settings.CultureInfo, Separators = settings.Separators };
+        argumentsBuilder.PrepareBuilder(options, true);
+        return commandLineArgumentsParser.Parse(argumentsBuilder, settings, argumentList, true);
     }
 }

@@ -26,7 +26,7 @@ internal static class CommandLineHelpGenerator
     {
         var stringBuilder = new StringBuilder();
         stringBuilder.AppendLine(Constants.HelpText);
-        var textSizes = Measure(verbRegistries, argumentsAction);
+        var textSizes = Measure(verbRegistries, argumentsAction, settings);
         AppendHelpText(stringBuilder, verbRegistries, argumentsAction, textSizes, 0, settings);
         return stringBuilder.ToString();
     }
@@ -43,14 +43,13 @@ internal static class CommandLineHelpGenerator
         {
             if (verbRegistry.Verb != NullVerb.Instance)
             {
-                var verbIndentation = Constants.SpaceCharacter.Repeat(indent);
                 var indentation = HelpTextHelper.GetIndentation(indent);
                 var verbNamePadRight = -Math.Max(textSizes.VerbNameMaxLength, textSizes.ValuesMaxLength);
                 stringBuilder.AppendFormat(
                     settings.CultureInfo,
-                    $" {{0,{verbNamePadRight}}} {verbRegistry.HelpLines[0]}",
+                    $" {{0,{verbNamePadRight}}} {{1}}",
                     $"{HelpTextHelper.GetIndentationText(indentation)}{verbRegistry.Verb.Name}{verbRegistry.Verb.ShortName.TransformIfNotNullOrEmpty(x => $"/{x}")}",
-                    verbIndentation);
+                    verbRegistry.HelpLines[0]);
                 stringBuilder.AppendLine();
                 for (int i = 1; i < verbRegistry.HelpLines.Length; i++)
                 {
@@ -87,7 +86,7 @@ internal static class CommandLineHelpGenerator
                 if (indent == 0)
                 {
                     var argumentsPadRight = -(textSizes.ValuesMaxLength + 1);
-                    stringBuilder.AppendFormat($"{{0,{argumentsPadRight}}} {argumentsAction.HelpLines[0]}", Constants.ArgumentsText);
+                    stringBuilder.AppendFormat($"{{0,{argumentsPadRight}}} {{1}}", Constants.ArgumentsText, argumentsAction.HelpLines[0]);
                     stringBuilder.AppendLine();
                     for (int i = 1; i < argumentsAction.HelpLines.Length; i++)
                     {
@@ -125,7 +124,7 @@ internal static class CommandLineHelpGenerator
         argumentsBuilder.Values.AppendHelpText(stringBuilder, textSizes, indent, isVerbArgument, settings);
     }
 
-    private static TextSizes Measure<TSuccess, TError>(VerbRegistry<TSuccess, TError>? verbRegistry, ArgumentsAction<TSuccess, TError>? argumentsAction)
+    private static TextSizes Measure<TSuccess, TError>(VerbRegistry<TSuccess, TError>? verbRegistry, ArgumentsAction<TSuccess, TError>? argumentsAction, Settings settings)
     {
         void GetArgumentsMax(ArgumentsBuilder argumentsBuilder, ref TextSizes textSizes, bool isForVerb, int indent)
         {
@@ -158,6 +157,8 @@ internal static class CommandLineHelpGenerator
                 if (verbRegistry.Verb != NullVerb.Instance)
                 {
                     textSizes.VerbNameMaxLength = Math.Max(textSizes.VerbNameMaxLength, verbRegistry.Verb.Name.Length + verbRegistry.Verb.ShortName.GetAdjustedLengthOrDefault(1, 0) + HelpTextHelper.GetIndentation(indent));
+                    verbRegistry.Builder.CultureInfo = settings.CultureInfo;
+                    verbRegistry.Builder.Separators = settings.Separators;
                     verbRegistry.Builder.PrepareBuilder(verbRegistry.Verb, false);
                     GetArgumentsMax(verbRegistry.Builder, ref textSizes, true, indent);
                 }
@@ -173,6 +174,8 @@ internal static class CommandLineHelpGenerator
 
             if (argumentsAction != null)
             {
+                argumentsAction.Builder.CultureInfo = settings.CultureInfo;
+                argumentsAction.Builder.Separators = settings.Separators;
                 argumentsAction.Builder.PrepareBuilder(argumentsAction.Arguments, false);
                 GetArgumentsMax(argumentsAction.Builder, ref textSizes, false, indent);
             }

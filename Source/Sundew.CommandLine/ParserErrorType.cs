@@ -68,4 +68,10 @@ public enum ParserErrorType
 
     /// <summary>The invalid start index.</summary>
     InvalidStartIndex,
+
+    /// <summary>
+    /// More values were specified than the arguments define.
+    /// See the message for details.
+    /// </summary>
+    TooManyValues,
 }
