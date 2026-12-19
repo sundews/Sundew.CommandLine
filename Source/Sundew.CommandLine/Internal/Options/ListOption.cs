@@ -20,6 +20,7 @@ internal class ListOption<TValue> : IOption, IListSerializationInfo<TValue>
 {
     private readonly Deserialize<TValue> deserialize;
     private readonly string? defaultValueHelpText;
+    private bool hasValuesFromArguments;
 
     public ListOption(
         string? name,
@@ -98,7 +99,13 @@ internal class ListOption<TValue> : IOption, IListSerializationInfo<TValue>
         ReadOnlySpan<char> value,
         Settings settings)
     {
-        this.List.Clear();
+        // The first occurrence replaces the defaults, later occurrences add to the list.
+        if (!this.hasValuesFromArguments)
+        {
+            this.List.Clear();
+            this.hasValuesFromArguments = true;
+        }
+
         var currentResult = this.DeserializeFrom(value, settings);
         if (argumentList.TryMoveNext(out _))
         {
@@ -130,6 +137,7 @@ internal class ListOption<TValue> : IOption, IListSerializationInfo<TValue>
 
     public void ResetToDefault(CultureInfo cultureInfo)
     {
+        this.hasValuesFromArguments = false;
         this.List.Clear();
         this.List.AddRange(this.DefaultList);
     }
