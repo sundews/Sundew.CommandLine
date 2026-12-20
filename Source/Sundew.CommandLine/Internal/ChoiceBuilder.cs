@@ -78,7 +78,7 @@ internal class ChoiceBuilder : IChoiceBuilder
     public IChoiceBuilder AddEnum<TEnum>(string? name, string alias, Func<TEnum> getEnumFunc, Action<TEnum> setEnumAction, string helpText, Separators separators = default, string? defaultValueText = null)
         where TEnum : Enum
     {
-        return this.AddEnum(name, alias, getEnumFunc, setEnumAction, (TEnum[])Enum.GetValues(typeof(TEnum)), helpText, separators, defaultValueText);
+        return this.AddEnum(name, alias, getEnumFunc, setEnumAction, EnumValues.Get<TEnum>(), helpText, separators, defaultValueText);
     }
 
     public IChoiceBuilder AddEnum<TEnum>(string? name, string alias, Func<TEnum> getEnumFunc, Action<TEnum> setEnumAction, IEnumerable<TEnum> options, string helpText, Separators separators = default, string? defaultValueText = null)

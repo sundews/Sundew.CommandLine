@@ -80,7 +80,7 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
     public void AddRequiredEnum<TEnum>(string? name, string alias, Func<TEnum> getEnumFunc, Action<TEnum> setEnumAction, string helpText, Separators separators = default, string? defaultValueText = null)
         where TEnum : Enum
     {
-        this.AddRequiredEnum(name, alias, getEnumFunc, setEnumAction, helpText, separators, defaultValueText);
+        this.AddRequiredEnum(name, alias, getEnumFunc, setEnumAction, EnumValues.Get<TEnum>(), helpText, separators, defaultValueText);
     }
 
     public void AddRequiredEnum<TEnum>(string? name, string alias, Func<TEnum> getEnumFunc, Action<TEnum> setEnumAction, IEnumerable<TEnum> options, string helpText, Separators separators = default, string? defaultValueText = null)
@@ -205,7 +205,7 @@ internal sealed class ArgumentsBuilder : IArgumentsBuilder
     public void AddOptionalEnum<TEnum>(string? name, string alias, Func<TEnum> getEnumFunc, Action<TEnum> setEnumAction, string helpText, Separators separators = default, string? defaultValueText = null)
         where TEnum : Enum
     {
-        this.AddOptionalEnum(name, alias, getEnumFunc, setEnumAction, (TEnum[])Enum.GetValues(typeof(TEnum)), helpText, separators, defaultValueText);
+        this.AddOptionalEnum(name, alias, getEnumFunc, setEnumAction, EnumValues.Get<TEnum>(), helpText, separators, defaultValueText);
     }
 
     public void AddOptionalEnum<TEnum>(string? name, string alias, Func<TEnum> getEnumFunc, Action<TEnum> setEnumAction, IEnumerable<TEnum> options, string helpText, Separators separators = default, string? defaultValueText = null)
